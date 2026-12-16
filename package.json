@@ -6,7 +6,8 @@
   },
   "scripts": {
     "format": "node scripts/format.mjs --write",
-    "format:check": "node scripts/format.mjs --check"
+    "format:check": "node scripts/format.mjs --check",
+    "logo": "node scripts/render-logo.mjs src/main/resources/assets/worldmirror"
   },
   "devDependencies": {
     "@cpp-linter/clang-format": "22.1.8",

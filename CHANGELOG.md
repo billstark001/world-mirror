@@ -41,6 +41,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 - Use Format 0.2.0's full chunk records, scoped version-2 capture receipts, raw input baselines and verified compare-and-swap publication. Toolkit 0.1.3 adopts the same contract. Rebuild external JVM integrations against Format 0.2.0; old code-only constructor and naming aliases are removed.
 - Define the rejection table and player revision fields without enabling player edit tracking or persistent rejection behavior.
 - Resolve matching Xaero bridge artifacts through Gradle with pinned SHA-256 hashes instead of storing binary copies in Git; reuse the normal dependency cache in local development and CI.
+- Replace the logo with a reproducible pixel star diagram, generated from a small dependency-free JavaScript source.
 
 ### Fixed
 
