@@ -33,6 +33,6 @@
     "modmenu": "*",
     "xaerominimap": "*",
     "xaeroworldmap": "*",
-    "xaero_world_map_bridge": ">=0.1.0"
+    "xaero_world_map_bridge": ">=0.2.1"
   }
 }

@@ -87,8 +87,23 @@ tasks.register("verifyArtifacts") {
                     }
                 }
                 require(!names.any { it.startsWith('manifold/') || it.startsWith('net/minecraft/')
-                        || it.startsWith('io/github/billstark001/xaeroworldmapbridge/') }, "bundled compiler, game, or compile-only bridge classes")
+                        || it.startsWith('io/github/billstark001/xaerobridge/') }, "bundled compiler, game, or compile-only bridge classes")
                 def nested = metadata.jars.collect { it.file }
+                nested.each { path ->
+                    def entry = archive.getEntry(path)
+                    require(entry != null, "missing nested JAR ${path}")
+                    new java.util.zip.ZipInputStream(archive.getInputStream(entry)).withCloseable { jar ->
+                        java.util.zip.ZipEntry nestedEntry
+                        while ((nestedEntry = jar.nextEntry) != null) {
+                            require(!nestedEntry.name.startsWith('io/github/billstark001/xaerobridge/'),
+                                    "bundled bridge classes in ${path}")
+                            if (nestedEntry.name == "fabric.mod.json") {
+                                def nestedMetadata = new JsonSlurper().parseText(new String(jar.readAllBytes(), "UTF-8"))
+                                require(nestedMetadata.id != "xaero_world_map_bridge", "bundled bridge Mod in ${path}")
+                            }
+                        }
+                    }
+                }
                 ["cloth-config", "sqlite-jdbc", "world-mirror-format"].each { dependency ->
                     require(nested.any { it.contains(dependency) && names.contains(it) }, "missing bundled ${dependency}")
                 }

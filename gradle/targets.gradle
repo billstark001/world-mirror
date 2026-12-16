@@ -3,24 +3,28 @@ ext.targets = [
     "1.21.11": [
         minecraft: "1.21.11", javaVersion: 21, mixinJava: "JAVA_21",
         fabricApi: "0.141.4+1.21.11", modMenu: "17.0.1-beta.1", clothConfig: "21.11.153",
-        minecraftRange: "~1.21.11", remapped: true, preprocessorVersion: 12111
+        minecraftRange: "~1.21.11", remapped: true, preprocessorVersion: 12111,
+        xaeroBridgeSha256: "3bce18595ee178289e6faaf67565dc3f7175a17762d16669c56cba6afd0ea943"
     ],
     "26.1.2": [
         minecraft: "26.1.2", javaVersion: 25, mixinJava: "JAVA_25",
         fabricApi: "0.151.0+26.1.2", modMenu: "18.0.0", clothConfig: "26.1.154",
-        minecraftRange: "~26.1.2", remapped: false, preprocessorVersion: 260102
+        minecraftRange: "~26.1.2", remapped: false, preprocessorVersion: 260102,
+        xaeroBridgeSha256: "ad7a754413aa00c54fe431297217f17fba80dda86423dd48d1b97ebb09d01f03"
     ],
     "26.2": [
         minecraft: "26.2", javaVersion: 25, mixinJava: "JAVA_25",
         fabricApi: "0.152.2+26.2", modMenu: "20.0.1", clothConfig: "26.2.155",
         minecraftRange: "~26.2", remapped: false, preprocessorVersion: 260200,
-        writesWorldgenFixture: true
+        writesWorldgenFixture: true,
+        xaeroBridgeSha256: "b2b328530c220f12035ad5aae5ef8d07b9b5a0845cba9aba62c3adc316e0e3d4"
     ],
     "26.3": [
         minecraft: "26.3", javaVersion: 25, mixinJava: "JAVA_25",
         fabricApi: "0.161.0+26.3", modMenu: "21.0.0-beta.1", clothConfig: "26.3.158",
         minecraftRange: "~26.3", remapped: false, preprocessorVersion: 260300,
         clientJvmArgs: ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
-        worldgenFixtureFrom: "26.2"
+        worldgenFixtureFrom: "26.2",
+        xaeroBridgeSha256: "0cfd6977beda60d9696e02d4d2cc71514905575c9cd6f7406f91232e094d7dd1"
     ]
 ]

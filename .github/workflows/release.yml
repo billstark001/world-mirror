@@ -84,6 +84,7 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+          cache: gradle
 
       - name: Verify target bridge artifacts
         run: |

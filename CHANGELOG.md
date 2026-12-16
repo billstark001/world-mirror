@@ -8,6 +8,18 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- Resolve matching Xaero bridge artifacts through Gradle with pinned SHA-256 hashes instead of storing binary copies in Git; reuse the normal dependency cache in local development and CI.
+
+### Fixed
+
+- Reject embedded Xaero bridge classes and nested bridge Mods when verifying release artifacts.
+
+---
+
 ## [0.6.0] — 2026-11-21
 
 This Fabric release supports Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. It includes the changes from both 0.6.0 alpha releases and the fixes below.

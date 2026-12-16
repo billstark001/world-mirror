@@ -113,7 +113,7 @@ World Mirror works without Xaero. To display World Mirror's chunk status on Xaer
 - [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) for your Minecraft version; and
 - the matching Minecraft-version Fabric file from [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases).
 
-Use the bridge's matching Fabric file from release 0.1.2 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file.
+Use the bridge's matching Fabric file from release 0.2.1 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file.
 
 ## Reporting a performance problem
 

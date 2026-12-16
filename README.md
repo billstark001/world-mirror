@@ -126,7 +126,7 @@ Cache age, distance, and count settings evict only data already saved successful
 
 ### Optional Xaero integration
 
-The Xaero overlay is an optional integration: World Mirror runs normally without Xaero's World Map or the bridge. To enable it, install a matching Minecraft-version build of [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases) alongside [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map). Use bridge 0.1.2 or newer for every supported Minecraft version; bridge 0.1.0 has an Xaero version upper bound. For Minecraft 26.3, use its 26.3 bridge artifact with a 26.3 build of Xaero's World Map 1.46.2 or newer. World Mirror's Chunk Map settings control whether and how often its layer is rendered. The bridge's own Mod Menu page controls exact mixin injection and the safe tail fallback; World Mirror only supplies the chunk-status layer through the bridge API.
+The Xaero overlay is an optional integration: World Mirror runs normally without Xaero's World Map or the bridge. To enable it, install a matching Minecraft-version build of [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases) alongside [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map). Use bridge 0.2.1 or newer for every supported Minecraft version; bridge 0.1.0 has an Xaero version upper bound. For Minecraft 26.3, use its 26.3 bridge artifact with a 26.3 build of Xaero's World Map 1.46.2 or newer. World Mirror's Chunk Map settings control whether and how often its layer is rendered. The bridge's own Mod Menu page controls exact mixin injection and the safe tail fallback; World Mirror only supplies the chunk-status layer through the bridge API.
 
 The built-in map and Xaero overlay use the same live colours. Yellow means a chunk without a saved record is waiting for capture; yellow-green means a saved record already exists but a new capture is pending. Bright lime means a new in-memory capture is waiting to be saved, and light green means that an older saved record already exists while the new capture waits to be saved. After terrain and its index commit, chunks return to the green-to-blue capture-age gradient. Orange identifies sources other than `world_mirror` and `replay_import`, including registered third-party sources; it does not mean only an unknown source. Purple marks unresolved conflicts. A pending light update can also temporarily appear as waiting for capture.
 
@@ -323,7 +323,7 @@ Choose the World Mirror JAR that exactly matches your Minecraft version:
 2. Install the matching [Fabric API](https://modrinth.com/mod/fabric-api).
 3. Put the World Mirror JAR for your Minecraft version in `mods/`.
 4. _(Optional)_ Install [Mod Menu](https://modrinth.com/mod/modmenu) for a title-screen settings entry.
-5. _(Optional)_ For the Xaero overlay, install a Minecraft-matched [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases). Use bridge 0.1.2 or newer for the exact Minecraft version. For Minecraft 26.3, use a 26.3 build of Xaero 1.46.2 or newer.
+5. _(Optional)_ For the Xaero overlay, install a Minecraft-matched [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases). Use bridge 0.2.1 or newer for the exact Minecraft version. For Minecraft 26.3, use a 26.3 build of Xaero 1.46.2 or newer.
 
 Cloth Config and SQLite JDBC are bundled in the World Mirror JAR. LibGui is not used and does not need to be installed.
 
@@ -365,7 +365,7 @@ Maintainers should read [CONTRIBUTING.md](CONTRIBUTING.md), especially the proje
 ./gradlew buildAll
 ```
 
-This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Each target uses `libs/xaero-world-map-bridge-<minecraft>.jar`. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; `buildAll` and IDEA synchronization run the same metadata check automatically.
+This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Gradle resolves the matching Xaero World Map Bridge from Modrinth Maven using the fixed `${xaero_bridge_version}+<minecraft>-fabric` version and the target's pinned SHA-256; no bridge JAR is stored in this repository. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; compilation, `buildAll`, and IDEA synchronization run the same digest and metadata checks. Local development and CI use the normal Gradle dependency cache. `--offline` requires the matching artifact to be cached already.
 
 ### Source and target layout
 
@@ -427,7 +427,7 @@ Reloading the Gradle project refreshes the configurations automatically. They ca
 Before regeneration, this removes the old generated configurations, including entries belonging to deleted targets. When adding or removing a Minecraft target:
 
 1. Update `gradle/targets.gradle`, including the numeric preprocessor version.
-2. Adjust API branches, supply the matching bridge JAR, and update the supported-version documentation.
+2. Adjust API branches, pin the matching published bridge artifact's SHA-256, and update the supported-version documentation.
 3. Run `collectArtifacts` and the relevant client smoke checks.
 4. Reload the Gradle project, or run `syncIdeaRunConfigurations`.
 
