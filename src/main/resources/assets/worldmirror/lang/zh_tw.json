@@ -1,22 +1,18 @@
 {
   "key.category.worldmirror.default": "World Mirror",
-
   "key.worldmirror.export": "匯出世界",
   "key.worldmirror.clear": "清除快取資料",
   "key.worldmirror.toggle": "切換下載",
   "key.worldmirror.status": "開啟狀態介面",
   "key.worldmirror.chunkMap": "開啟區塊地圖",
   "key.worldmirror.worldOverlay": "切換遊戲內區塊疊加層",
-
   "config.worldmirror.saveLoc": "世界位置",
   "config.worldmirror.saveLoc.downloaded": "下載世界資料夾",
   "config.worldmirror.saveLoc.saves": "存檔資料夾",
-
   "config.worldmirror.conflictStrategy": "衝突策略",
   "config.worldmirror.conflictStrategy.overwrite": "覆蓋",
   "config.worldmirror.conflictStrategy.ignore": "忽略",
   "config.worldmirror.conflictStrategy.manual": "手動",
-
   "msg.worldmirror.downloadStart": "§aWorld Mirror：已啟動",
   "msg.worldmirror.downloadStop": "§cWorld Mirror：已停用",
   "msg.worldmirror.capture.degraded": "World Mirror：因%s降低擷取負載。待擷取工作已保留，匯出與卸載前補抓繼續執行。",
@@ -39,7 +35,6 @@
   "msg.worldmirror.nearbyNoChunks": "半徑 %s 內未擷取到區塊。",
   "msg.worldmirror.nearbyDone": "已匯出到 saves/%s",
   "msg.worldmirror.nearbyFailed": "匯出失敗。詳情請查看 latest.log。",
-
   "screen.worldmirror.status.title": "World Mirror 狀態",
   "screen.worldmirror.status.sourceType": "類型",
   "screen.worldmirror.status.sourceId": "來源",
@@ -97,13 +92,11 @@
   "screen.worldmirror.status.xaeroOverlay.unavailable": "不可用",
   "screen.worldmirror.status.xaeroOverlay.exact": "精確注入",
   "screen.worldmirror.status.xaeroOverlay.tail": "Tail 回退",
-
   "screen.worldmirror.tab.status": "狀態",
   "screen.worldmirror.tab.settings": "設定",
   "screen.worldmirror.tab.conflicts": "衝突",
   "screen.worldmirror.tab.settingsHeader": "每世界設定",
   "screen.worldmirror.tab.conflictsHeader": "衝突區塊",
-
   "screen.worldmirror.chunkmap.title": "區塊地圖",
   "screen.worldmirror.chunkmap.refresh": "重新整理",
   "screen.worldmirror.chunkmap.notDownloaded": "§7未下載",
@@ -122,11 +115,9 @@
   "screen.worldmirror.chunkmap.live.pending_write": "等待寫入存檔",
   "screen.worldmirror.chunkmap.live.pending_capture": "等待擷取",
   "screen.worldmirror.chunkmap.currentMirror": "正在檢視目前鏡像存檔的擷取狀態",
-
   "screen.worldmirror.captureMirror.title": "正在從鏡像存檔擷取",
   "screen.worldmirror.captureMirror.body": "目前世界是 World Mirror 鏡像存檔。仍可繼續擷取；狀態地圖會讀取此存檔自身的擷取狀態。",
   "screen.worldmirror.captureMirror.outdated": "此鏡像存檔需要更新。仍可繼續擷取，但在依賴其世界生成前，請退出並在世界清單中更新。",
-
   "screen.worldmirror.upgrade.checking": "正在檢查鏡像世界生成設定…",
   "screen.worldmirror.seed.repairRead": "正在讀取指定種子前的備份…",
   "screen.worldmirror.seed.repairScan": "正在掃描舊虛空邊緣的區塊…",
@@ -156,18 +147,15 @@
   "screen.worldmirror.upgrade.completeBody": "World Mirror schema 和資源已是目前版本。",
   "screen.worldmirror.upgrade.failedTitle": "鏡像更新失敗",
   "screen.worldmirror.upgrade.failedBody": "鏡像未被標記為已更新：%s",
-
   "overlay.worldmirror.mirrorIndicator": "鏡像",
   "toast.worldmirror.mirrorIndicator.title": "World Mirror",
   "toast.worldmirror.mirrorIndicator.body": "Xaero 正在顯示此鏡像存檔的擷取狀態。",
-
   "screen.worldmirror.mirrorWarning.title": "偵測到 World Mirror 鏡像存檔",
   "screen.worldmirror.mirrorWarning.body": "擷取會繼續執行。狀態地圖現在讀取此存檔的擷取狀態。",
   "screen.worldmirror.mirrorWarning.state.current": "世界生成 schema 已是目前版本。",
   "screen.worldmirror.mirrorWarning.state.outdated": "世界生成 schema 已過期；請開啟原始來源世界並同步，以安全更新。",
   "screen.worldmirror.mirrorWarning.state.future": "此存檔由較新的 World Mirror 版本建立，不會被修改。",
   "screen.worldmirror.mirrorWarning.state.unreadable": "無法讀取鏡像 metadata。",
-
   "screen.worldmirror.exportNearby.title": "匯出附近區域",
   "screen.worldmirror.exportNearby.worldName": "世界名稱",
   "screen.worldmirror.exportNearby.radius": "半徑（區塊）",
@@ -177,7 +165,6 @@
   "screen.worldmirror.exportNearby.lineage.inherit_original": "繼承原始來源",
   "screen.worldmirror.exportNearby.lineage.current_mirror": "目前鏡像存檔",
   "screen.worldmirror.exportNearby.lineage.independent": "獨立快照",
-
   "screen.worldmirror.move.title": "移動鏡像世界？",
   "screen.worldmirror.move.message": "要將此鏡像移動到 %s 嗎？",
   "screen.worldmirror.move.warning": "鏡像將作為一次完整操作移動；不會合併既有資料。",
@@ -187,27 +174,22 @@
   "screen.worldmirror.move.failure.source_missing": "鏡像資料夾已不存在。",
   "screen.worldmirror.move.failure.target_exists": "目標鏡像資料夾已存在。",
   "screen.worldmirror.move.failure.io_error": "無法移動鏡像資料夾；請查看日誌。",
-
   "text.autoconfig.worldmirror.title": "World Mirror 設定",
-
   "text.autoconfig.worldmirror.option.defaultSaveLocation": "世界位置",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.@Tooltip": "下載世界的儲存位置。\nDOWNLOADED：遊戲目錄/downloaded_worlds\nSAVES：遊戲目錄/saves/<名稱>",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.downloaded": "下載世界資料夾",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.saves": "存檔資料夾",
-
   "text.autoconfig.worldmirror.option.syncIntervalSeconds": "同步間隔（秒）",
   "text.autoconfig.worldmirror.option.syncIntervalSeconds.@Tooltip": "週期模式的匯出間隔，以及自適應模式的最長儲存延遲（秒）。",
   "text.autoconfig.worldmirror.option.pipelineMode": "下載管線",
   "text.autoconfig.worldmirror.option.pipelineMode.@Tooltip": "下次開始下載時生效。週期模式按固定間隔匯出。自適應模式根據變更觸發匯出，並限制儲存延遲。",
   "text.autoconfig.worldmirror.option.pipelineMode.stable_periodic": "週期",
   "text.autoconfig.worldmirror.option.pipelineMode.experimental_adaptive": "自適應",
-
   "text.autoconfig.worldmirror.option.defaultConflictStrategy": "衝突策略",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.@Tooltip": "當本地區塊已存在時的處理方式。\nOVERWRITE：用伺服器版本取代本地區塊。\nIGNORE：保留本地區塊。\nMANUAL：排隊等待手動處理（回退為忽略）。",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.overwrite": "覆蓋",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.ignore": "忽略",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.manual": "手動",
-
   "text.autoconfig.worldmirror.option.newWorldTime": "新鏡像時間",
   "text.autoconfig.worldmirror.option.newWorldTime.@Tooltip": "跟隨目前世界會在建立鏡像時複製來源時間；預設值為早晨。",
   "text.autoconfig.worldmirror.option.newWorldTime.follow_current": "跟隨目前世界",
@@ -220,21 +202,15 @@
   "text.autoconfig.worldmirror.option.newWorldDifficulty.@Tooltip": "跟隨目前世界會複製來源難度；預設值為和平。",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.follow_current": "跟隨目前世界",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.default": "和平",
-
   "text.autoconfig.worldmirror.option.cache": "快取控制",
-
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks": "最大快取區塊數",
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks.@Tooltip": "已儲存區塊的保留數量上限。未儲存的變更會留在記憶體中，可能超過此上限。設為 0 停用。",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks": "最大快取距離（區塊）",
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks.@Tooltip": "超過此半徑的已儲存區塊可被移出快取；未儲存的變更會保留。設為 0 停用。",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds": "最大快取時長（秒）",
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds.@Tooltip": "已儲存區塊的快取保留時間；未儲存的變更不會因逾時而被移除。設為 0 停用。",
-
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport": "匯出後清除快取",
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport.@Tooltip": "區域檔案驗證與 SQLite 提交成功後，移除本次匯出的快取版本；更新的擷取結果會保留。",
-
   "text.autoconfig.worldmirror.option.performance": "效能",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros": "擷取預算（微秒/刻）",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros.@Tooltip": "兩種管線通用的主執行緒排程上限；自適應模式不會提高它，但已開始處理的單一區塊可以超時完成。",
@@ -248,29 +224,22 @@
   "text.autoconfig.worldmirror.option.performance.diagnosticPerformanceLogging.@Tooltip": "下載開始時記錄完整的全域與目前世界設定；之後每 30 秒記錄擷取耗時分位數與原因、各 GC 收集器、管線與匯出階段，並報告異常緩慢的 region。平時建議關閉。",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis": "慢速 Region 閾值（毫秒）",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis.@Tooltip": "啟用效能診斷時，報告超過此耗時的 region 階段。",
-
   "text.autoconfig.worldmirror.option.chunkMap": "區塊地圖",
-
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold": "稀疏渲染閾值",
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold.@Tooltip": "當地圖單元格尺寸小於或等於此值時隱藏逐區塊網格；低縮放仍會使用開銷較低的每 16/4 個區塊參考線。",
-
   "text.autoconfig.worldmirror.option.chunkMap.background": "地圖背景",
   "text.autoconfig.worldmirror.option.chunkMap.background.@Tooltip": "區塊地圖使用的背景樣式。",
   "text.autoconfig.worldmirror.option.chunkMap.background.black": "黑色",
   "text.autoconfig.worldmirror.option.chunkMap.background.transparent": "透明",
-
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay": "Xaero 世界地圖疊加層",
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay.@Tooltip": "安裝 Xaero's World Map 時，直接在其全螢幕世界地圖上繪製 World Mirror 區塊狀態。",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection": "Xaero 疊加層注入方式",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.@Tooltip": "Xaero 疊加層 mixin 的套用方式。EXACT_ONLY 只對已驗證 Xaero 版本使用精確注入並保持繪製順序。TAIL_FALLBACK 可避免未知版本崩潰，但可能繪製在 Xaero 地圖 UI 元素之上。若 Xaero 地圖類別已載入，修改後需要重新啟動。",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.disabled": "停用",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.exact_only": "僅精確注入",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.tail_fallback": "Tail 回退",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds": "Xaero 疊加層刷新間隔（秒）",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds.@Tooltip": "Xaero 世界地圖疊加層在背景從磁碟重新載入區塊狀態的頻率。",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells": "Xaero 疊加層最大繪製單元",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells.@Tooltip": "Xaero 疊加層每幀最多繪製的螢幕單元數量。低縮放時降低此值可提升效能。",
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlay": "遊戲內疊加層（原始世界）",
@@ -291,36 +260,28 @@
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlayInnerGrid.@Tooltip": "顯示相鄰同狀態區塊之間的邊界。關閉後只顯示外邊界和狀態交界；遠距離時網格線按聚合單元繪製。",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent": "遊戲內疊加層不透明度（%）",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent.@Tooltip": "按比例調整填充和邊線的不透明度。100% 與原版疊加層相同；預設 60% 更透明。",
-
   "text.autoconfig.worldmirror.option.lifecycle": "生命週期行為",
-
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld": "進入世界時",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.@Tooltip": "玩家進入（或重新進入）世界或伺服器時的下載狀態。\nSTART：自動開始下載。\nSTOP：停止下載（預設）。\nKEEP：保持目前狀態不變。",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.start": "開始下載",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.stop": "停止下載",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.keep": "保持上次狀態",
-
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange": "切換維度時",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.@Tooltip": "玩家切換維度（如主世界 → 地獄）時的下載狀態。\nSTART：自動開始下載。\nSTOP：停止下載。\nKEEP：保持目前狀態不變（預設）。",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.start": "開始下載",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.stop": "停止下載",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.keep": "保持上次狀態",
-
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange": "切換伺服器世界時",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.@Tooltip": "偵測到伺服器位址或本機世界名稱改變時的下載狀態。同一位址下的不同邏輯世界無法區分。\nSTART：自動開始下載。\nSTOP：停止下載（預設）。\nKEEP：保持目前狀態不變。",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.start": "開始下載",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.stop": "停止下載",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.keep": "保持上次狀態",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport": "每次匯出前快取附近區塊",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport.@Tooltip": "手動匯出前將附近已載入區塊加入擷取佇列；自動定時匯出與自適應匯出不進行此掃描。",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop": "停止下載時快取附近區塊",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop.@Tooltip": "下載停止時，額外快取一次玩家附近已載入區塊。",
-
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop": "停止下載時寫入全部快取",
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop.@Tooltip": "下載停止時，將目前所有快取區塊寫入一次。若啟用「停止下載時快取附近區塊」，則會先快取再寫入。",
-
   "screen.worldmirror.export.state.queued": "排隊",
   "screen.worldmirror.export.state.writing": "寫入中",
   "screen.worldmirror.export.state.failed": "全部寫入失敗",
@@ -350,7 +311,6 @@
   "msg.worldmirror.exportToast.exportPartial": "World Mirror：匯出部分成功",
   "msg.worldmirror.exportToast.exportRecovered": "World Mirror：匯出已恢復",
   "msg.worldmirror.exportToast.health": "%s · %s 項未解決",
-
   "msg.worldmirror.fileOperationFailed": "World Mirror 檔案操作需要處理",
   "msg.worldmirror.fileOperationDetails": "來源：%s；階段：%s；路徑：%s；原因：%s。原始資料已保留，請查看記錄並修復後重試。",
   "screen.worldmirror.status.viewDestination": "檢視下載鏡像",
@@ -471,5 +431,6 @@
   "screen.worldmirror.seed.protected": "已確認保留的區塊：%s · 來源不明：%s",
   "screen.worldmirror.seed.difference": "平均高度差：%s 格（%s 個樣本）",
   "screen.worldmirror.seed.noSamples": "沒有可供比較的主世界擷取地形。",
-  "screen.worldmirror.seed.warning": "新地形可能有明顯差異。仍可套用。"
+  "screen.worldmirror.seed.warning": "新地形可能有明顯差異。仍可套用。",
+  "screen.worldmirror.status.reviewConflicts": "審閱 %s 個待處理區塊。僅當這些本機版本和候選版本保持不變時才會執行決定。"
 }

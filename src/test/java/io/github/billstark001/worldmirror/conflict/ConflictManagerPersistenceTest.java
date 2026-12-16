@@ -18,7 +18,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
-import io.github.billstark001.worldmirror.io.SeedCaptureReceipt;
+import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,12 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class ConflictManagerPersistenceTest {
-    static {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-    }
-
+class ConflictManagerPersistenceTest extends ConflictTestFixture {
     @Test
     void streamsConflictChunksToVanillaRegionFiles(@TempDir Path world) throws Exception {
         ChunkPos pos = new ChunkPos(37, -12);
@@ -83,8 +80,8 @@ class ConflictManagerPersistenceTest {
         assertEquals(0, ConflictManager.countAllConflicts(world));
 
         assertEquals(0L, Files.size(placeholder));
-        ConflictManager.clearAllConflicts(target(world), false);
-        assertFalse(Files.exists(placeholder));
+        resolveAll(target(world), false);
+        assertEquals(0L, Files.size(placeholder));
     }
 
     @Test
@@ -116,7 +113,8 @@ class ConflictManagerPersistenceTest {
         Path blockedRegionFile = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
         Files.createDirectories(blockedRegionFile);
 
-        ConflictManager.clearAllConflicts(target(world), true);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IOException.class, () -> resolveAll(target(world), true));
 
         assertTrue(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
     }
@@ -146,7 +144,7 @@ class ConflictManagerPersistenceTest {
         stale.put("sections", sections);
         assertTrue(savePending(world, pos, stale, Level.OVERWORLD));
 
-        assertTrue(ConflictManager.resolveConflict(target(world), pos, Level.OVERWORLD, true));
+        assertTrue(resolveSingle(target(world), pos, Level.OVERWORLD, true));
         assertTrue(readWorldChunk(world, pos).getListOrEmpty("block_entities").isEmpty());
         assertFalse(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
     }
@@ -169,17 +167,18 @@ class ConflictManagerPersistenceTest {
         assertFalse(ConflictManager.saveConflict(world, pos, chunk(pos, 9), Level.OVERWORLD));
         assertArrayEquals(evidence, Files.readAllBytes(pending));
 
-        assertTrue(ConflictManager.resolveConflict(target, pos, Level.OVERWORLD, true));
+        assertTrue(resolveSingle(target, pos, Level.OVERWORLD, true));
         assertFalse(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
-        assertEquals(capture, readWorldChunk(world, pos));
+        assertEquals(ChunkCaptureReceipt.withoutReceipt(capture),
+                ChunkCaptureReceipt.withoutReceipt(readWorldChunk(world, pos)));
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
-            assertEquals(new ChunkDatabase.ChunkRecord(0, 0, 312L, "world_mirror"),
-                    db.queryChunk("minecraft:overworld", pos));
+            assertEquals(312L, db.queryChunk("minecraft:overworld", pos).updateTime());
+            assertEquals("world_mirror", db.queryChunk("minecraft:overworld", pos).updateSource());
         }
     }
 
     @Test
-    void bulkReceiptApprovalPreservesNewerCaptureAndPublishesNeighbor(@TempDir Path world) throws Exception {
+    void bulkReceiptApprovalUsesTheVersionsExplicitlyReviewed(@TempDir Path world) throws Exception {
         seedMetadata(world);
         var target = target(world);
         var protectedPos = new ChunkPos(0, 0);
@@ -188,28 +187,31 @@ class ConflictManagerPersistenceTest {
         var region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(protectedPos, original));
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(protectedPos, 100L), "replay_import"));
+            assertTrue(ChunkIndexFixtures.write(
+                    db, "minecraft:overworld", Map.of(protectedPos, 100L), "replay_import"));
         }
         var first = receiptedChunk(target, protectedPos, 2, 90L);
         var second = receiptedChunk(target, neighbor, 3, 200L);
         assertTrue(ConflictManager.saveConflicts(
                 world, Level.OVERWORLD, Map.of(protectedPos, first, neighbor, second), target.nodeId()));
 
-        assertFalse(ConflictManager.clearAllConflicts(target, true));
-        assertTrue(ConflictManager.hasConflict(world, protectedPos, Level.OVERWORLD));
+        assertTrue(resolveAll(target, true));
+        assertFalse(ConflictManager.hasConflict(world, protectedPos, Level.OVERWORLD));
         assertFalse(ConflictManager.hasConflict(world, neighbor, Level.OVERWORLD));
-        assertEquals(original, readWorldChunk(world, protectedPos));
-        assertEquals(second, readWorldChunk(world, neighbor));
+        assertEquals(ChunkCaptureReceipt.withoutReceipt(first),
+                ChunkCaptureReceipt.withoutReceipt(readWorldChunk(world, protectedPos)));
+        assertEquals(ChunkCaptureReceipt.withoutReceipt(second),
+                ChunkCaptureReceipt.withoutReceipt(readWorldChunk(world, neighbor)));
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
-            assertEquals(new ChunkDatabase.ChunkRecord(0, 0, 100L, "replay_import"),
-                    db.queryChunk("minecraft:overworld", protectedPos));
-            assertEquals(new ChunkDatabase.ChunkRecord(1, 0, 200L, "world_mirror"),
-                    db.queryChunk("minecraft:overworld", neighbor));
+            assertEquals(90L, db.queryChunk("minecraft:overworld", protectedPos).updateTime());
+            assertEquals("world_mirror", db.queryChunk("minecraft:overworld", protectedPos).updateSource());
+            assertEquals(200L, db.queryChunk("minecraft:overworld", neighbor).updateTime());
+            assertEquals("world_mirror", db.queryChunk("minecraft:overworld", neighbor).updateSource());
         }
     }
 
     @Test
-    void retiresAnAppliedConflictAfterNativeResave(@TempDir Path world) throws Exception {
+    void explicitlyReviewedReplacementDoesNotTrustAStaleNativeReceipt(@TempDir Path world) throws Exception {
         seedMetadata(world);
         var mirror = target(world);
         var pos = new ChunkPos(0, 0);
@@ -221,11 +223,12 @@ class ConflictManagerPersistenceTest {
         Path region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(pos, resaved));
         try (var db = ChunkDatabase.open(world, mirror.sourceId())) {
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(pos, 100L), "world_mirror"));
+            assertTrue(
+                    ChunkIndexFixtures.write(db, "minecraft:overworld", Map.of(pos, 100L), "world_mirror"));
         }
         var fileBefore = Files.readAllBytes(region);
-        assertTrue(ConflictManager.resolveConflict(mirror, pos, Level.OVERWORLD, true));
-        assertArrayEquals(fileBefore, Files.readAllBytes(region));
+        assertTrue(resolveSingle(mirror, pos, Level.OVERWORLD, true));
+        assertFalse(java.util.Arrays.equals(fileBefore, Files.readAllBytes(region)));
         assertFalse(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
         assertEquals(100L, WorldMetadata.loadIfPresent(world).orElseThrow().lastSyncTime);
     }
@@ -245,17 +248,10 @@ class ConflictManagerPersistenceTest {
         Path pending = ConflictManager.getConflictDir(world, Level.OVERWORLD).resolve("r.0.0.mca");
         McaWriteSupport.writeChunks(pending, Level.OVERWORLD, Map.of(rejected, corrupted));
 
-        assertFalse(ConflictManager.clearAllConflicts(mirror, true));
+        assertFalse(resolveAll(mirror, true));
         assertEquals(Set.of(rejected), ConflictManager.listConflicts(world, Level.OVERWORLD));
-        assertEquals(healthy, readWorldChunk(world, good));
-    }
-
-    private static CompoundTag receiptedChunk(
-            io.github.billstark001.worldmirror.io.MirrorTarget target, ChunkPos pos, int marker, long time) {
-        var result = chunk(pos, marker);
-        SeedCaptureReceipt.write(
-                result, target.nodeId(), new SeedCaptureReceipt.Receipt("world_mirror", time));
-        return result;
+        assertEquals(ChunkCaptureReceipt.withoutReceipt(healthy),
+                ChunkCaptureReceipt.withoutReceipt(readWorldChunk(world, good)));
     }
 
     @Test
@@ -273,7 +269,7 @@ class ConflictManagerPersistenceTest {
         assertEquals(Set.of(largePos, neighbour), ConflictManager.listConflicts(world, Level.OVERWORLD));
         assertEquals(2, ConflictManager.countAllConflicts(world));
 
-        ConflictManager.resolveConflict(target(world), largePos, Level.OVERWORLD, true);
+        resolveSingle(target(world), largePos, Level.OVERWORLD, true);
 
         assertFalse(ConflictManager.hasConflict(world, largePos, Level.OVERWORLD));
         assertTrue(ConflictManager.hasConflict(world, neighbour, Level.OVERWORLD));
@@ -299,7 +295,7 @@ class ConflictManagerPersistenceTest {
         }
         assertEquals(4, ConflictManager.countAllConflicts(world));
 
-        ConflictManager.clearAllConflicts(target(world), overwrite);
+        resolveAll(target(world), overwrite);
 
         assertEquals(0, ConflictManager.countAllConflicts(world));
         assertFalse(Files.exists(world.resolve(ConflictManager.CONFLICT_ROOT)));
@@ -334,9 +330,9 @@ class ConflictManagerPersistenceTest {
                     started.countDown();
                     if (bulk)
                         org.junit.jupiter.api.Assertions.assertDoesNotThrow(
-                                () -> ConflictManager.clearAllConflicts(target(world), true));
+                                () -> resolveAll(target(world), true));
                     else
-                        ConflictManager.resolveConflict(target(world), pos, Level.OVERWORLD, true);
+                        resolveSingle(target(world), pos, Level.OVERWORLD, true);
                 });
                 assertTrue(started.await(2, TimeUnit.SECONDS));
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
@@ -352,113 +348,9 @@ class ConflictManagerPersistenceTest {
 
         assertEquals(1, readWorldChunk(world, pos).getIntOr("marker", -1));
         assertTrue(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
-        ConflictManager.resolveConflict(target(world), pos, Level.OVERWORLD, true);
+        resolveSingle(target(world), pos, Level.OVERWORLD, true);
         assertEquals(2, readWorldChunk(world, pos).getIntOr("marker", -1));
         assertFalse(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
-    }
-
-    @Test
-    void concurrentResolutionsCannotApplyAnOlderSnapshotAfterANewerOne(@TempDir Path root) throws Exception {
-        Path world = distinctLockWorld(root);
-        ChunkPos pos = new ChunkPos(0, 0);
-        Path worldRegion = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
-        assertTrue(savePending(world, pos, chunk(pos, 1), Level.OVERWORLD));
-        AtomicReference<Thread> firstThread = new AtomicReference<>();
-        AtomicReference<Thread> secondThread = new AtomicReference<>();
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Future<?> first;
-            java.util.concurrent.Future<?> second;
-            synchronized (McaWriteSupport.lockFor(worldRegion)) {
-                first = executor.submit(() -> {
-                    firstThread.set(Thread.currentThread());
-                    ConflictManager.resolveConflict(target(world), pos, Level.OVERWORLD, true);
-                });
-                awaitBlocked(firstThread);
-                assertTrue(savePending(world, pos, chunk(pos, 2), Level.OVERWORLD));
-                second = executor.submit(() -> {
-                    secondThread.set(Thread.currentThread());
-                    org.junit.jupiter.api.Assertions.assertDoesNotThrow(
-                            () -> ConflictManager.clearAllConflicts(target(world), true));
-                });
-                awaitBlocked(secondThread);
-                var waiting =
-                        ManagementFactory.getThreadMXBean().getThreadInfo(secondThread.get().threadId());
-                assertEquals(firstThread.get().threadId(), waiting.getLockOwnerId(),
-                        "The second decision must wait for the first resolution, not compete for its world write");
-            }
-            first.get(2, TimeUnit.SECONDS);
-            second.get(2, TimeUnit.SECONDS);
-        }
-        assertEquals(2, readWorldChunk(world, pos).getIntOr("marker", -1));
-        assertFalse(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
-    }
-
-    private static void awaitBlocked(AtomicReference<Thread> thread) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while ((thread.get() == null || thread.get().getState() != Thread.State.BLOCKED)
-                && System.nanoTime() < deadline)
-            Thread.sleep(1L);
-        assertTrue(thread.get() != null && thread.get().getState() == Thread.State.BLOCKED);
-    }
-
-    private static Path distinctLockWorld(Path root) {
-        for (int index = 0; index < 256; index++) {
-            Path world = root.resolve("world-" + index);
-            Path region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
-            Path conflicts = ConflictManager.getConflictDir(world, Level.OVERWORLD).resolve("r.0.0.mca");
-            if (McaWriteSupport.lockFor(region) != McaWriteSupport.lockFor(conflicts))
-                return world;
-        }
-        throw new AssertionError("Could not find distinct lock stripes for the concurrency fixture");
-    }
-
-    private static CompoundTag chunk(ChunkPos pos, int marker) {
-        CompoundTag chunk = new CompoundTag();
-        chunk.putInt("DataVersion", SharedConstants.getCurrentVersion().dataVersion().version());
-        chunk.putInt("xPos", pos.getMinBlockX() >> 4);
-        chunk.putInt("zPos", pos.getMinBlockZ() >> 4);
-        chunk.putString("Status", "minecraft:full");
-        chunk.putInt("marker", marker);
-        return chunk;
-    }
-
-    private static CompoundTag readWorldChunk(Path world, ChunkPos pos) throws Exception {
-        return readWorldChunk(world, pos, Level.OVERWORLD);
-    }
-
-    private static CompoundTag readWorldChunk(Path world, ChunkPos pos, ResourceKey<Level> dimension)
-            throws Exception {
-        Path directory = WorldSaveLayout.regionDirectory(world, dimension);
-        Path file = directory.resolve("r." + pos.getRegionX() + "." + pos.getRegionZ() + ".mca");
-        try (RegionFile region = new RegionFile(
-                     new RegionStorageInfo("test", dimension, "chunk"), file, directory, false);
-                var input = region.getChunkDataInputStream(pos)) {
-            return NbtIo.read(input);
-        }
-    }
-    private static io.github.billstark001.worldmirror.io.MirrorTarget target(Path world) {
-        return new io.github.billstark001.worldmirror.io.MirrorTarget(
-                world, "mirror:conflict-test", "server:conflict-test");
-    }
-
-    private static boolean savePending(
-            Path world, ChunkPos pos, CompoundTag chunk, ResourceKey<Level> dimension) {
-        seedMetadata(world);
-        return ConflictManager.saveConflict(world, pos, chunk, dimension);
-    }
-    private static void seedMetadata(Path world) {
-        if (Files.exists(world) && !Files.isDirectory(world))
-            return;
-        if (Files.notExists(world.resolve(WorldMetadata.FILE_NAME))) {
-            assertTrue(io.github.billstark001.worldmirror.io.WorldStructureCreator.createVoidWorld(world,
-                    "conflict fixture",
-                    io.github.billstark001.worldmirror.io.WorldSettingsSnapshot.defaults()));
-            var metadata = WorldMetadata.create("mirror:conflict-test", WorldGraph.Kind.MIRROR,
-                    "remote:conflict-test", WorldGraph.Role.SYNC, "server:conflict-test");
-            metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
-                    io.github.billstark001.worldmirror.io.MirrorWorldgenAssets.ASSET_REVISION);
-            metadata.save(world);
-        }
     }
 
     @Test
@@ -467,10 +359,9 @@ class ConflictManagerPersistenceTest {
         assertTrue(savePending(world, pos, chunk(pos, 1), Level.OVERWORLD));
         var foreign = new io.github.billstark001.worldmirror.io.MirrorTarget(
                 world, "mirror:other", "server:conflict-test");
-        assertFalse(ConflictManager.resolveConflict(foreign, pos, Level.OVERWORLD, true));
+        assertFalse(resolveSingle(foreign, pos, Level.OVERWORLD, true));
         assertTrue(ConflictManager.hasConflict(world, pos, Level.OVERWORLD));
-        org.junit.jupiter.api.Assertions.assertThrows(
-                IOException.class, () -> ConflictManager.clearAllConflicts(foreign, true));
+        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> resolveAll(foreign, true));
     }
 
     @Test

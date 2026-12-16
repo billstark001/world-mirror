@@ -25,15 +25,20 @@ class ChunkDatabaseDurabilityTest {
     void recordsEachCapturedTimestampAndNeverRegressesIt(@TempDir Path world) throws Exception {
         ChunkPos older = new ChunkPos(1, 2);
         ChunkPos newer = new ChunkPos(3, 4);
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
-            assertTrue(db.recordUpdates(
-                    "minecraft:overworld", Map.of(older, 100L, newer, 200L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    db, "minecraft:overworld", Map.of(older, 100L, newer, 200L), "world_mirror"));
 
-            assertFalse(db.shouldSkipUpdate("minecraft:overworld", 1, 2, "world_mirror", 150L));
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", 3, 4, "world_mirror", 150L));
+            assertFalse(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 1, 2, "world_mirror", 150L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 3, 4, "world_mirror", 150L));
 
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(newer, 50L), "world_mirror"));
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", 3, 4, "world_mirror", 150L));
+            assertTrue(
+                    ChunkIndexFixtures.write(db, "minecraft:overworld", Map.of(newer, 50L), "world_mirror"));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 3, 4, "world_mirror", 150L));
         }
     }
 
@@ -41,25 +46,31 @@ class ChunkDatabaseDurabilityTest {
     void removesOnlyUnreadableDurabilityClaims(@TempDir Path world) throws Exception {
         ChunkPos unreadable = new ChunkPos(1, 2);
         ChunkPos healthy = new ChunkPos(3, 4);
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
-            assertTrue(db.recordUpdates(
-                    "minecraft:overworld", Map.of(unreadable, 100L, healthy, 100L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    db, "minecraft:overworld", Map.of(unreadable, 100L, healthy, 100L), "world_mirror"));
 
             assertTrue(db.removeUnreadableUpdates("minecraft:overworld", Set.of(unreadable)));
 
-            assertFalse(db.shouldSkipUpdate("minecraft:overworld", 1, 2, "world_mirror", 50L));
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", 3, 4, "world_mirror", 50L));
+            assertFalse(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 1, 2, "world_mirror", 50L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 3, 4, "world_mirror", 50L));
         }
     }
 
     @Test
     void preservesFullChunkCoordinatesWithoutBlockCoordinateOverflow(@TempDir Path world) throws Exception {
         ChunkPos chunk = new ChunkPos(Integer.MAX_VALUE, Integer.MIN_VALUE);
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(chunk, 100L), "world_mirror"));
-            assertTrue(db.shouldSkipUpdate(
-                    "minecraft:overworld", Integer.MAX_VALUE, Integer.MIN_VALUE, "world_mirror", 50L));
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", chunk, "world_mirror", 50L));
+            assertTrue(
+                    ChunkIndexFixtures.write(db, "minecraft:overworld", Map.of(chunk, 100L), "world_mirror"));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", Integer.MAX_VALUE, Integer.MIN_VALUE, "world_mirror", 50L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", chunk, "world_mirror", 50L));
             assertTrue(db.removeUnreadableUpdates("minecraft:overworld", Set.of(chunk)));
             assertTrue(db.queryAll("minecraft:overworld").isEmpty());
         }
@@ -78,9 +89,11 @@ class ChunkDatabaseDurabilityTest {
             io.github.billstark001.worldmirror.legacy.LegacyChunkTimes.importInto(
                     connection, "server:test", entries);
         }
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             assertEquals(1, db.queryAll("minecraft:overworld").size());
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", 1, 2, "world_mirror", 50L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", 1, 2, "world_mirror", 50L));
         }
     }
 }

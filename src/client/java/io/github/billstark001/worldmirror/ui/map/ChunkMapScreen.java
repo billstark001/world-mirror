@@ -1,7 +1,8 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.config.ModConfig;
-import io.github.billstark001.worldmirror.download.ChunkDatabase;
+import io.github.billstark001.worldmirror.conflict.ConflictManager;
 #if MC_VERSION >= 260200
 import io.github.billstark001.worldmirror.ui.ClientScreens;
 #endif
@@ -29,22 +30,9 @@ import net.minecraft.world.level.Level;
 import java.util.*;
 
 /**
- * Window 1 — full-screen chunk map.
- *
- * <p>Displays a draggable grid where each cell represents one chunk.  Cell colours
- * indicate download status:
- * <ul>
- *   <li><b>Transparent</b> — never downloaded.</li>
- *   <li><b>Green→Blue</b> — downloaded via World Mirror or the replay toolkit; colour shifts from
- *       green (≤10 min ago) to blue (≥1 month ago) on a logarithmic scale.</li>
- *   <li><b>Orange</b> — written by another external source.</li>
- *   <li><b>Yellow / bright green</b> — waiting for capture / waiting for a durable write.</li>
- * </ul>
- *
- * <p>If a chunk has an unresolved conflict entry a <b>purple border</b> is drawn
- * inside its cell.  Clicking such a cell opens a small dialog offering three
- * choices: <i>Cancel</i>, <i>Overwrite</i> (apply the stored server chunk), or
- * <i>Discard</i> (keep the local chunk and delete the conflict entry).
+ * Full-screen chunk map with persistent and live status projection.
+ * Pending cells open a frozen conflict preview before enabling a decision.
+ * Coordinate transforms, colors, and tile rendering belong to the shared map helpers.
  */
 @Environment(EnvType.CLIENT)
 public class ChunkMapScreen extends Screen {
@@ -88,6 +76,7 @@ public class ChunkMapScreen extends Screen {
     // ── Dialog ────────────────────────────────────────────────────────────────
 
     private ChunkPos dialogChunk;
+    private Map<ChunkPos, ConflictManager.ReviewedChunk> dialogReview = Map.of();
 
     // Permanent dialog buttons (toggled visible/invisible)
     private Button dialogCancelBtn;
@@ -175,12 +164,13 @@ public class ChunkMapScreen extends Screen {
     private void resolveSelectedConflict(boolean overwrite) {
         StatusTarget selected = statusTarget;
         Minecraft client = Minecraft.getInstance();
-        if (resolvingConflict || dialogChunk == null || selected == null || currentDimension == null
-                || client.level == null || !currentDimension.equals(client.level.dimension())
+        if (resolvingConflict || dialogChunk == null || dialogReview.isEmpty() || selected == null
+                || currentDimension == null || client.level == null
+                || !currentDimension.equals(client.level.dimension())
                 || !selected.equals(selectedTarget(client)))
             return;
         resolvingConflict = true;
-        ConflictActions.resolve(selected.mirror(), dialogChunk, currentDimension, overwrite, () -> {
+        ConflictActions.resolve(selected.mirror(), currentDimension, dialogReview, overwrite, () -> {
             resolvingConflict = false;
             if (selected.equals(statusTarget))
                 loadData(Minecraft.getInstance());
@@ -307,7 +297,7 @@ public class ChunkMapScreen extends Screen {
 #endif
         int chunkX = pos.getMinBlockX() >> 4;
         int chunkZ = pos.getMinBlockZ() >> 4;
-        ChunkDatabase.ChunkRecord rec = statusSnapshot.getRecord(chunkX, chunkZ);
+        ChunkRecord rec = statusSnapshot.getRecord(chunkX, chunkZ);
         LiveChunkStatusSnapshot.Record live = liveSnapshot.getRecord(chunkX, chunkZ);
         boolean hasConflict = statusSnapshot.hasConflict(chunkX, chunkZ);
         List<Component> lines = new ArrayList<>();
@@ -374,11 +364,25 @@ public class ChunkMapScreen extends Screen {
 
     private void openDialog(ChunkPos chunk) {
         dialogChunk = chunk;
+        dialogReview = Map.of();
         setDialogButtonsVisible(true);
+        dialogOverwriteBtn.active = false;
+        dialogDiscardBtn.active = false;
+        var target = statusTarget;
+        var dimension = currentDimension;
+        ConflictActions.preview(target.mirror(), dimension, Set.of(chunk), reviewed -> {
+            if (!chunk.equals(dialogChunk) || !Objects.equals(target, statusTarget)
+                    || !Objects.equals(dimension, currentDimension))
+                return;
+            dialogReview = reviewed;
+            dialogOverwriteBtn.active = !reviewed.isEmpty();
+            dialogDiscardBtn.active = !reviewed.isEmpty();
+        });
     }
 
     private void closeDialog() {
         dialogChunk = null;
+        dialogReview = Map.of();
         setDialogButtonsVisible(false);
     }
 

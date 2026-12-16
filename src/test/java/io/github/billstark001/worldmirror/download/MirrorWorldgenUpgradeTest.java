@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.MirrorTarget;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenAssets;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenDefinition;
@@ -39,7 +40,7 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        metadata.save(world);
+        save(metadata, world);
 
         assertEquals(MirrorMigrationPlan.State.OUTDATED, MirrorMigrationCoordinator.inspect(world).state());
         MirrorMigrationCoordinator.Result result = MirrorMigrationCoordinator.migrateApproved(world);
@@ -58,8 +59,8 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata replacement = WorldMetadata.create(
                 "mirror:replacement", WorldGraph.Kind.MIRROR, "remote:shared", WorldGraph.Role.SYNC, source);
         replacement.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        assertTrue(replacement.save(world));
-        Path metadataFile = world.resolve(WorldMetadata.FILE_NAME);
+        assertTrue(save(replacement, world));
+        Path metadataFile = world.resolve(MirrorFormat.METADATA_FILE);
         byte[] original = Files.readAllBytes(metadataFile);
 
         var result = MirrorMigrationCoordinator.migrateApproved(
@@ -79,7 +80,7 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        metadata.save(world);
+        save(metadata, world);
 
         Path settingsFile = world.resolve("data/minecraft/world_gen_settings.dat");
         CompoundTag oldSettings = NbtIo.readCompressed(settingsFile, NbtAccounter.unlimitedHeap());
@@ -108,12 +109,12 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        metadata.save(world);
+        save(metadata, world);
 
         var result = MirrorMigrationCoordinator.migrateApproved(world, (phase, completed, total) -> {
             if (phase == MirrorMigrationCoordinator.Phase.WRITING_WORLD_DATA && completed == total) {
                 try {
-                    Path marker = world.resolve(WorldMetadata.FILE_NAME);
+                    Path marker = world.resolve(MirrorFormat.METADATA_FILE);
                     Files.delete(marker);
                     Files.createDirectory(marker);
                 } catch (java.io.IOException error) {
@@ -137,14 +138,14 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        assertTrue(metadata.save(world));
+        assertTrue(save(metadata, world));
         byte[] generator = Files.readAllBytes(world.resolve("level.dat"));
 
         var result = MirrorMigrationCoordinator.migrateApproved(world, (phase, completed, total) -> {
             if (phase == MirrorMigrationCoordinator.Phase.BACKING_UP && (completed == total) == afterBackup) {
                 try {
                     metadata.lastSyncTime = 999L;
-                    Files.writeString(world.resolve(WorldMetadata.FILE_NAME),
+                    Files.writeString(world.resolve(MirrorFormat.METADATA_FILE),
                             io.github.billstark001.worldmirror.util.JsonSupport.toPrettyJson(metadata));
                 } catch (java.io.IOException failure) {
                     throw new AssertionError(failure);
@@ -164,7 +165,7 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        assertTrue(metadata.save(world));
+        assertTrue(save(metadata, world));
         byte[] original = Files.readAllBytes(world.resolve("level.dat"));
         try (DirectoryLock vanilla = DirectoryLock.create(world)) {
             var result = MirrorMigrationCoordinator.migrateApproved(world);
@@ -182,11 +183,21 @@ class MirrorWorldgenUpgradeTest {
         WorldMetadata metadata = WorldMetadata.create(
                 "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(), 2);
-        assertTrue(metadata.save(world));
+        assertTrue(save(metadata, world));
         var result = MirrorMigrationCoordinator.migrateApproved(world, (phase, completed, total) -> {
             throw new java.io.UncheckedIOException(new java.io.IOException("observer failure"));
         });
         assertTrue(result.success());
         assertEquals(MirrorMigrationPlan.State.CURRENT, MirrorMigrationCoordinator.inspect(world).state());
+    }
+    private static boolean save(WorldMetadata metadata, Path world) {
+        try {
+            if (Files.notExists(
+                        world.resolve(io.github.billstark001.worldmirror.format.MirrorFormat.DATABASE_FILE)))
+                ChunkDatabase.initialize(world, metadata.sourceId);
+            return metadata.save(world);
+        } catch (java.sql.SQLException failure) {
+            throw new AssertionError(failure);
+        }
     }
 }

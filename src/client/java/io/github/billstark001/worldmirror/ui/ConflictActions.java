@@ -14,6 +14,9 @@ import net.minecraft.world.level.Level;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** One background boundary for both map-cell and bulk conflict decisions. */
@@ -41,13 +44,53 @@ public final class ConflictActions {
         return game.resolve(root).resolve(node.location().folder()).equals(target.folder());
     }
 
-    public static void resolve(MirrorTarget target, ChunkPos chunk, ResourceKey<Level> dimension,
-            boolean overwrite, Runnable completed) {
-        submit(target, () -> ConflictManager.resolveConflict(target, chunk, dimension, overwrite), completed);
+    public static void preview(MirrorTarget target, ResourceKey<Level> dimension, Set<ChunkPos> chunks,
+            Consumer<Map<ChunkPos, ConflictManager.ReviewedChunk>> completed) {
+        prepare(target, () -> ConflictManager.preview(target, dimension, chunks), Map.of(), completed);
     }
 
-    public static void resolveAll(MirrorTarget target, boolean overwrite, Runnable completed) {
-        submit(target, () -> ConflictManager.clearAllConflicts(target, overwrite), completed);
+    public static void previewAll(MirrorTarget target,
+            Consumer<Map<ResourceKey<Level>, Map<ChunkPos, ConflictManager.ReviewedChunk>>> completed) {
+        prepare(target, () -> ConflictManager.previewAll(target), Map.of(), completed);
+    }
+
+    public static void resolve(MirrorTarget target, ResourceKey<Level> dimension,
+            Map<ChunkPos, ConflictManager.ReviewedChunk> reviewed, boolean overwrite, Runnable completed) {
+        resolveAll(target, Map.of(dimension, reviewed), overwrite, completed);
+    }
+
+    public static void resolveAll(MirrorTarget target,
+            Map<ResourceKey<Level>, Map<ChunkPos, ConflictManager.ReviewedChunk>> reviewed, boolean overwrite,
+            Runnable completed) {
+        submit(target, () -> {
+            boolean success = true;
+            for (var dimension : reviewed.entrySet()) {
+                var results =
+                        ConflictManager.resolve(target, dimension.getKey(), dimension.getValue(), overwrite);
+                success &= results.values().stream().allMatch(result
+                        -> result == ConflictManager.Outcome.APPLIED
+                                || result == ConflictManager.Outcome.KEPT_LOCAL);
+            }
+            return success;
+        }, completed);
+    }
+
+    private static <T> void prepare(
+            MirrorTarget target, OfflineTasks.Work<T> work, T failed, Consumer<T> completed) {
+        OfflineTasks.start("WM-PreviewConflicts",
+                ()
+                        -> {
+                    if (!canResolve(target))
+                        throw new IOException("Mirror routing is unavailable");
+                    return work.run();
+                },
+                failure
+                -> {
+                    OperationFailures.report(
+                            target.nodeId(), "conflict_resolution", target.folder(), failure);
+                    return failed;
+                },
+                Minecraft.getInstance()::execute, completed, () -> {});
     }
 
     private static void submit(MirrorTarget target, OfflineTasks.Work<Boolean> work, Runnable completed) {

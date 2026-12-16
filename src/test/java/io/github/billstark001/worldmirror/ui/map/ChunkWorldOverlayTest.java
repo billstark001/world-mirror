@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.config.ModConfig.WorldChunkOverlayColorMode;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import org.junit.jupiter.api.Test;
@@ -24,10 +26,10 @@ class ChunkWorldOverlayTest {
     @Test
     void mergesAdjacentChunksAndUsesCurrentSessionColor() {
         ChunkStatusSnapshot persistent =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(-2, 0, 10, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(-1, 0, 10, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(0, 0, 20, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(1, 0, 20, "replay_import")),
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(-2, 0, 10, "world_mirror"),
+                                                ChunkIndexFixtures.row(-1, 0, 10, "world_mirror"),
+                                                ChunkIndexFixtures.row(0, 0, 20, "world_mirror"),
+                                                ChunkIndexFixtures.row(1, 0, 20, "replay_import")),
                         Set.of());
         var overlay = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY,
                 new ChunkBounds(-2, 1, 0, 0), new ChunkWorldOverlay.Settings(64, 15, true, 60, SESSION), 0L);
@@ -41,10 +43,10 @@ class ChunkWorldOverlayTest {
     @ParameterizedTest
     @EnumSource(WorldChunkOverlayColorMode.class)
     void largeDenseViewStaysWithinMapOverlayBucketBudget(WorldChunkOverlayColorMode mode) {
-        ArrayList<ChunkDatabase.ChunkRecord> records = new ArrayList<>();
+        ArrayList<ChunkRecord> records = new ArrayList<>();
         for (int z = -128; z <= 128; z++) {
             for (int x = -128; x <= 128; x++) {
-                records.add(new ChunkDatabase.ChunkRecord(x, z, 10, "world_mirror"));
+                records.add(ChunkIndexFixtures.row(x, z, 10, "world_mirror"));
             }
         }
         ChunkStatusSnapshot persistent = new ChunkStatusSnapshot(records, Set.of());
@@ -57,11 +59,10 @@ class ChunkWorldOverlayTest {
 
     @Test
     void sessionUsesOnlyItsThreeColorsForLiveStatesAndHistoricalCoverage() {
-        var persistent =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(0, 0, 20, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(7, 0, 20, "replay_import"),
-                                                new ChunkDatabase.ChunkRecord(8, 0, 20, "external")),
-                        Set.of());
+        var persistent = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 20, "world_mirror"),
+                                                         ChunkIndexFixtures.row(7, 0, 20, "replay_import"),
+                                                         ChunkIndexFixtures.row(8, 0, 20, "external")),
+                Set.of());
         var live = live(new LiveChunkStatusSnapshot.Record(0, 0, 0, PENDING_CAPTURE, true),
                 new LiveChunkStatusSnapshot.Record(1, 0, 0, PENDING_CAPTURE, false),
                 new LiveChunkStatusSnapshot.Record(2, 0, 20, PENDING_WRITE, true),
@@ -84,10 +85,9 @@ class ChunkWorldOverlayTest {
 
     @Test
     void withoutAnActiveSessionSavedAndCachedCoverageIsHistoricalBlue() {
-        var persistent =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(0, 0, 20, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(1, 0, 30, "replay_import")),
-                        Set.of());
+        var persistent = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 20, "world_mirror"),
+                                                         ChunkIndexFixtures.row(1, 0, 30, "replay_import")),
+                Set.of());
         var overlay = ChunkWorldOverlay.build(persistent,
                 live(new LiveChunkStatusSnapshot.Record(2, 0, 40, CACHED, false)),
                 new ChunkBounds(0, 2, 0, 0), new ChunkWorldOverlay.Settings(96, 0, true, 60, SESSION), 50);
@@ -99,10 +99,10 @@ class ChunkWorldOverlayTest {
     @Test
     void mapUsesCaptureAgeAndSourceColorsIndependentlyOfSessionMembership() {
         long now = 40L * 24 * 60 * 60 * 1_000;
-        var records = List.of(new ChunkDatabase.ChunkRecord(0, 0, now, "world_mirror"),
-                new ChunkDatabase.ChunkRecord(1, 0, 1L, "world_mirror"),
-                new ChunkDatabase.ChunkRecord(2, 0, now - 3_600_000, "replay_import"),
-                new ChunkDatabase.ChunkRecord(3, 0, now, "external"));
+        var records = List.of(ChunkIndexFixtures.row(0, 0, now, "world_mirror"),
+                ChunkIndexFixtures.row(1, 0, 1L, "world_mirror"),
+                ChunkIndexFixtures.row(2, 0, now - 3_600_000, "replay_import"),
+                ChunkIndexFixtures.row(3, 0, now, "external"));
         var persistent = new ChunkStatusSnapshot(records, Set.of());
         var range = new ChunkBounds(0, 3, 0, 0);
         var overlay = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY, range,
@@ -127,8 +127,8 @@ class ChunkWorldOverlayTest {
     @Test
     void mapDistinguishesAllLiveQueueColorsAndLetsThemReplaceSavedColors() {
         long now = 40L * 24 * 60 * 60 * 1_000;
-        var persistent = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, now, "world_mirror")), Set.of());
+        var persistent =
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, now, "world_mirror")), Set.of());
         var overlay = ChunkWorldOverlay.build(persistent,
                 live(new LiveChunkStatusSnapshot.Record(0, 0, 0, PENDING_CAPTURE, true),
                         new LiveChunkStatusSnapshot.Record(1, 0, 0, PENDING_CAPTURE, false),
@@ -146,7 +146,7 @@ class ChunkWorldOverlayTest {
     void mapColorsAgeWhenTheSameSnapshotIsRebuilt() {
         long capturedAt = 1_000_000;
         var persistent = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, capturedAt, "world_mirror")), Set.of());
+                List.of(ChunkIndexFixtures.row(0, 0, capturedAt, "world_mirror")), Set.of());
         var range = new ChunkBounds(0, 0, 0, 0);
         var fresh = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY, range,
                 new ChunkWorldOverlay.Settings(96, capturedAt, true, 60, MAP), capturedAt);
@@ -161,10 +161,9 @@ class ChunkWorldOverlayTest {
     @Test
     void coarseMapBucketsUseNewestSavedRecordsAndTheMapsLiveStatePriority() {
         long now = 40L * 24 * 60 * 60 * 1_000;
-        var persistent =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(-2, 0, 1, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(-1, 0, 2, "external")),
-                        Set.of());
+        var persistent = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(-2, 0, 1, "world_mirror"),
+                                                         ChunkIndexFixtures.row(-1, 0, 2, "external")),
+                Set.of());
         var range = new ChunkBounds(-128, 128, -128, 128);
         var saved = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY, range,
                 new ChunkWorldOverlay.Settings(96, 0, true, 60, MAP), now);
@@ -193,10 +192,10 @@ class ChunkWorldOverlayTest {
 
     @Test
     void innerGridIsCompleteWithoutDuplicateSharedEdges() {
-        ArrayList<ChunkDatabase.ChunkRecord> records = new ArrayList<>();
+        ArrayList<ChunkRecord> records = new ArrayList<>();
         for (int z = 0; z < 2; z++) {
             for (int x = 0; x < 2; x++) {
-                records.add(new ChunkDatabase.ChunkRecord(x, z, 10, "world_mirror"));
+                records.add(ChunkIndexFixtures.row(x, z, 10, "world_mirror"));
             }
         }
         var overlay = ChunkWorldOverlay.build(new ChunkStatusSnapshot(records, Set.of()),
@@ -226,8 +225,8 @@ class ChunkWorldOverlayTest {
     @Test
     void statusBoundaryRemainsWhenInnerGridIsHidden() {
         ChunkStatusSnapshot persistent =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(0, 0, 10, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(1, 0, 20, "world_mirror")),
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 10, "world_mirror"),
+                                                ChunkIndexFixtures.row(1, 0, 20, "world_mirror")),
                         Set.of());
         var overlay = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY,
                 new ChunkBounds(0, 1, 0, 0), new ChunkWorldOverlay.Settings(64, 15, false, 60, SESSION), 0L);
@@ -240,10 +239,10 @@ class ChunkWorldOverlayTest {
     @Test
     void coarseTilesStayInsideRequestedMaximumRadius() {
         int radius = 16_384;
-        ChunkStatusSnapshot persistent = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(-radius, -radius, 10, "world_mirror"),
-                        new ChunkDatabase.ChunkRecord(radius, radius, 10, "world_mirror")),
-                Set.of());
+        ChunkStatusSnapshot persistent =
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(-radius, -radius, 10, "world_mirror"),
+                                                ChunkIndexFixtures.row(radius, radius, 10, "world_mirror")),
+                        Set.of());
         var overlay = ChunkWorldOverlay.build(persistent, LiveChunkStatusSnapshot.EMPTY,
                 new ChunkBounds(-radius, radius, -radius, radius),
                 new ChunkWorldOverlay.Settings(64, 0, true, 60, SESSION), 0L);
@@ -265,9 +264,9 @@ class ChunkWorldOverlayTest {
 
     @Test
     void largeUniformGridPreservesEveryGridLineWithOnlyLinearVertexWork() {
-        var records = new ArrayList<ChunkDatabase.ChunkRecord>();
+        var records = new ArrayList<ChunkRecord>();
         for (int z = 0; z < 64; z++) {
-            for (int x = 0; x < 64; x++) records.add(new ChunkDatabase.ChunkRecord(x, z, 10, "world_mirror"));
+            for (int x = 0; x < 64; x++) records.add(ChunkIndexFixtures.row(x, z, 10, "world_mirror"));
         }
         var overlay = ChunkWorldOverlay.build(new ChunkStatusSnapshot(records, Set.of()),
                 LiveChunkStatusSnapshot.EMPTY, new ChunkBounds(0, 63, 0, 63),
@@ -285,9 +284,9 @@ class ChunkWorldOverlayTest {
 
     @Test
     void unchangedLargeHistoryDoesNotRebuildAtThePollingCadence() {
-        var records = new ArrayList<ChunkDatabase.ChunkRecord>();
+        var records = new ArrayList<ChunkRecord>();
         for (int n = 0; n < 100_000; n++)
-            records.add(new ChunkDatabase.ChunkRecord(n % 1_000, n / 1_000, 1, "world_mirror"));
+            records.add(ChunkIndexFixtures.row(n % 1_000, n / 1_000, 1, "world_mirror"));
         var persistent = new ChunkStatusSnapshot(records, Set.of());
         var cache = new ChunkWorldOverlay.GeometryCache();
         var range = new ChunkBounds(0, 127, 0, 127);

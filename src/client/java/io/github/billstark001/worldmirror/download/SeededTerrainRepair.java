@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.AnvilReader;
 import io.github.billstark001.worldmirror.io.WorldStructureCreator;
 import io.github.billstark001.worldmirror.legacy.LegacySeedConversionBackup;
@@ -39,7 +40,7 @@ final class SeededTerrainRepair {
             return false;
         long started = System.nanoTime();
         progress.update(Phase.READING_BACKUP, 0, 0);
-        var metadataPath = Path.of(WorldMetadata.FILE_NAME);
+        var metadataPath = Path.of(MirrorFormat.METADATA_FILE);
         Map<Path, String> proofs = new HashMap<>();
         var checkpoint = new SeedConversion.Progress();
         SeedTerrainFiles.proofIncludingAbsence(world, world.resolve(metadataPath), proofs, checkpoint);
@@ -80,11 +81,13 @@ final class SeededTerrainRepair {
             Set<Path> deletes = new HashSet<>();
             int total = changes.stream().mapToInt(SeededTerrainRepair::regionCount).sum();
             int[] completed = {0};
+            var receipts = new SeedTerrainReceipts(metadata, snapshot.root());
             progress.update(Phase.STAGING, 0, total);
             for (var dimension : changes)
-                stage(world, staged, dimension, writes, deletes, proofs,
+                stage(world, staged, dimension, writes, deletes, proofs, receipts,
                         () -> progress.update(Phase.STAGING, ++completed[0], total));
-            proofs.putAll(stageGeneratedIndex(world, staged, snapshot, metadata, changes, writes, deletes));
+            proofs.putAll(stageGeneratedIndex(
+                    world, staged, snapshot, metadata, changes, writes, deletes, receipts));
             metadata.markSeededTerrainRepaired();
             if (!metadata.save(staged))
                 throw new IOException("Could not stage seed repair metadata");
@@ -107,14 +110,16 @@ final class SeededTerrainRepair {
 
     private static Map<Path, String> stageGeneratedIndex(Path world, Path staged, SeedIndexSnapshot snapshot,
             WorldMetadata metadata, java.util.List<LegacySeedTerrainRepair.Changes> changes,
-            Map<Path, Path> writes, Set<Path> deletes) throws Exception {
+            Map<Path, Path> writes, Set<Path> deletes, SeedTerrainReceipts receipts) throws Exception {
         var removed = new HashMap<String, Set<ChunkPos>>();
         for (var change : changes)
             if (!change.generated().isEmpty())
                 removed.put(change.dimension().identifier().toString(), change.generated());
-        if (snapshot.root() == null
-                || !ChunkDatabase.stageWithoutSeedGenerated(
-                        snapshot.root(), staged, metadata.sourceId, removed))
+        boolean stagedIndex = snapshot.root() != null
+                && ChunkDatabase.stageWithoutSeedGenerated(
+                        snapshot.root(), staged, metadata.sourceId, removed);
+        stagedIndex |= receipts.stageIndex(staged);
+        if (!stagedIndex)
             return Map.of();
         Path database = SeedIndexSnapshot.DATABASE;
         var proofs = new HashMap<>(snapshot.proofs());
@@ -141,8 +146,8 @@ final class SeededTerrainRepair {
     }
 
     private static void stage(Path world, Path staged, LegacySeedTerrainRepair.Changes changes,
-            Map<Path, Path> writes, Set<Path> deletes, Map<Path, String> proofs, Runnable regionStaged)
-            throws IOException {
+            Map<Path, Path> writes, Set<Path> deletes, Map<Path, String> proofs, SeedTerrainReceipts receipts,
+            Runnable regionStaged) throws IOException {
         Map<Path, Set<ChunkPos>> regions = new LinkedHashMap<>();
         changes.remove().forEach(
                 (pos, path) -> regions.computeIfAbsent(path, key -> new HashSet<>()).add(pos));
@@ -156,14 +161,15 @@ final class SeededTerrainRepair {
             var coordinates = AnvilReader.coordinates(file);
             var region = new SeedTerrain.Region(changes.dimension(), file, coordinates.x(), coordinates.z());
             proveExternalPayloads(world, file, changed, proofs);
-            SeedConversionFiles.stageSparseRegion(
-                    world, staged, region, file, writes, deletes, changed, (pos, chunk) -> {
-                        if (gone.contains(pos))
+            SeedConversionFiles.stageSparseRegion(world, staged, region, file, writes, deletes, changed,
+                    (pos, chunk)
+                            -> receipts.transform(changes.dimension(), pos, chunk, (position, previous) -> {
+                        if (gone.contains(position))
                             return null;
-                        if (changes.relight().containsKey(pos))
-                            SeedTerrainLighting.invalidate(chunk);
-                        return chunk;
-                    });
+                        if (changes.relight().containsKey(position))
+                            SeedTerrainLighting.invalidate(previous);
+                        return previous;
+                    }));
             if (!gone.isEmpty()) {
                 for (String kind : new String[] {"entities", "poi"})
                     proveExternalPayloads(world, SeedTerrainFiles.sibling(region, kind), gone, proofs);

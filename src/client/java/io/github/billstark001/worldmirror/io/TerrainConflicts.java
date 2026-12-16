@@ -4,6 +4,7 @@ import io.github.billstark001.worldmirror.conflict.ConflictManager;
 import io.github.billstark001.worldmirror.core.ChunkListener.CapturedChunk;
 import io.github.billstark001.worldmirror.io.ChunkExporter.WriteStamp;
 import net.minecraft.nbt.CompoundTag;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -19,12 +20,12 @@ final class TerrainConflicts {
     private final Map<ChunkPos, WriteStamp> receipts = new HashMap<>();
     private long bytes;
 
-    void add(ChunkPos pos, CapturedChunk capture, String nodeId) {
+    void add(ChunkPos pos, CapturedChunk capture, CaptureReceipt receipt) {
         CompoundTag chunk = capture.nbt();
-        if (nodeId != null)
-            SeedCaptureReceipt.write(chunk, nodeId, capture.capturedAtMs());
+        if (receipt != null)
+            ChunkCaptureReceipt.write(chunk, receipt);
         incoming.put(pos, chunk);
-        receipts.put(pos, new WriteStamp(capture.revision(), capture.capturedAtMs()));
+        receipts.put(pos, WriteStamp.settled(capture));
         bytes += chunk.sizeInBytes();
     }
 

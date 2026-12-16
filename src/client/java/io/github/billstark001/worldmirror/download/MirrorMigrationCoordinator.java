@@ -10,6 +10,7 @@ import io.github.billstark001.worldmirror.util.WMLogger;
 import io.github.billstark001.worldmirror.util.FileTransaction;
 import io.github.billstark001.worldmirror.util.FileProof;
 import io.github.billstark001.worldmirror.util.WorldRecovery;
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import net.minecraft.SharedConstants;
 
 import java.io.IOException;
@@ -94,8 +95,9 @@ public final class MirrorMigrationCoordinator {
             }
         };
         Path normalized = worldFolder.toAbsolutePath().normalize();
-        try (WorldWriteLock ignored = WorldWriteLock.acquire(normalized)) {
-            Path metadataFile = normalized.resolve(WorldMetadata.FILE_NAME);
+        try (WorldWriteLock ignored = WorldWriteLock.acquire(normalized);
+                var indexLease = ChunkDatabase.lockForReplacement(normalized)) {
+            Path metadataFile = normalized.resolve(MirrorFormat.METADATA_FILE);
             String inspectedMetadata = Files.isRegularFile(metadataFile, LinkOption.NOFOLLOW_LINKS)
                     ? FileProof.sha256(metadataFile)
                     : null;
@@ -113,6 +115,9 @@ public final class MirrorMigrationCoordinator {
             }
             WMLogger.info("Mirror upgrade started world=" + normalized + " generator=" + plan.worldgenWork()
                     + " terrain=" + plan.terrainWork());
+            ChunkDatabase.checkpointForReplacement(normalized);
+            Path indexFile = normalized.resolve(MirrorFormat.DATABASE_FILE);
+            String originalIndex = Files.notExists(indexFile) ? null : FileProof.sha256(indexFile);
 
             LegacyVoidChunkCleanup.Plan voidCleanup;
             try {
@@ -135,10 +140,16 @@ public final class MirrorMigrationCoordinator {
                 try {
                     safeProgress.update(Phase.BACKING_UP, 0, 1);
                     // Snapshot each source once; the verified ZIP and edits share those exact bytes.
-                    snapshot =
-                            copyTouchedFiles(normalized, stagedWorld, touchedFiles(normalized, voidCleanup));
+                    boolean worldData = plan.worldgenWork() != MirrorMigrationPlan.WorldgenWork.NONE
+                            || plan.terrainWork() != MirrorMigrationPlan.TerrainWork.NONE;
+                    snapshot = copyTouchedFiles(normalized, stagedWorld,
+                            worldData ? touchedFiles(normalized, voidCleanup)
+                                      : java.util.List.of(metadataFile));
+                    if (ChunkDatabase.snapshot(normalized, stagedWorld))
+                        snapshot.put(Path.of(MirrorFormat.DATABASE_FILE),
+                                FileProof.sha256(stagedWorld.resolve(MirrorFormat.DATABASE_FILE)));
                     if (inspectedMetadata == null
-                            || !inspectedMetadata.equals(snapshot.get(Path.of(WorldMetadata.FILE_NAME)))) {
+                            || !inspectedMetadata.equals(snapshot.get(Path.of(MirrorFormat.METADATA_FILE)))) {
                         throw new IOException("Mirror metadata changed before backup: " + metadataFile);
                     }
                     backup = backupTouchedFiles(normalized, stagedWorld, snapshot);
@@ -149,11 +160,14 @@ public final class MirrorMigrationCoordinator {
                 }
                 safeProgress.update(Phase.WRITING_WORLD_DATA, 0, 1);
                 String worldName = displayName(normalized, plan.metadata());
-                boolean ready = plan.worldgenWork() != MirrorMigrationPlan.WorldgenWork.NONE
-                        ? WorldStructureCreator.upgradeVoidWorld(stagedWorld, worldName)
-                        : WorldStructureCreator.maintainWorld(stagedWorld, worldName);
+                boolean ready = plan.worldgenWork() == MirrorMigrationPlan.WorldgenWork.NONE
+                        || WorldStructureCreator.upgradeVoidWorld(stagedWorld, worldName);
                 if (!ready)
                     return reject(normalized, "worldgen_write_failed");
+                if (Files.notExists(stagedWorld.resolve(MirrorFormat.DATABASE_FILE)))
+                    ChunkDatabase.initialize(stagedWorld, plan.metadata().sourceId);
+                else
+                    ChunkDatabase.upgradeExisting(stagedWorld);
                 safeProgress.update(Phase.WRITING_WORLD_DATA, 1, 1);
                 var stagedRegions = voidCleanup.regions()
                                             .stream()
@@ -167,18 +181,30 @@ public final class MirrorMigrationCoordinator {
                         (completed,
                                 total) -> safeProgress.update(Phase.REMOVING_VOID_CHUNKS, completed, total));
                 WorldMetadata metadata = plan.metadata();
-                metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
-                        MirrorWorldgenAssets.ASSET_REVISION);
+                if (metadata.generation.mode() == WorldMetadata.GenerationMode.VOID
+                        && (plan.worldgenWork() != MirrorMigrationPlan.WorldgenWork.NONE
+                                || plan.terrainWork() != MirrorMigrationPlan.TerrainWork.NONE))
+                    metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
+                            MirrorWorldgenAssets.ASSET_REVISION);
                 if (!metadata.save(stagedWorld))
                     return reject(normalized, "metadata_write_failed");
                 var replacements = collectReplacements(stagedWorld);
-                var verified =
-                        io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.inspectFresh(stagedWorld);
-                if (verified.state()
-                        != io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.State.CURRENT) {
-                    return reject(normalized, "worldgen_verification_failed");
+                if (plan.worldgenWork() != MirrorMigrationPlan.WorldgenWork.NONE) {
+                    var verified = io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.inspectFresh(
+                            stagedWorld);
+                    if (verified.state()
+                            != io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.State.CURRENT)
+                        return reject(normalized, "worldgen_verification_failed");
                 }
-                verifyOriginals(normalized, replacements.keySet(), snapshot);
+                var documents = new java.util.HashSet<>(replacements.keySet());
+                documents.remove(Path.of(MirrorFormat.DATABASE_FILE));
+                verifyOriginals(normalized, documents, snapshot);
+                ChunkDatabase.checkpointForReplacement(normalized);
+                boolean indexMatches = originalIndex == null
+                        ? Files.notExists(indexFile)
+                        : Files.isRegularFile(indexFile) && originalIndex.equals(FileProof.sha256(indexFile));
+                if (!indexMatches)
+                    throw new IOException("Chunk index changed after migration snapshot: " + indexFile);
                 transaction.commit(replacements);
                 WMLogger.info("Mirror upgrade completed world=" + normalized + " backup=" + backup
                         + " files=" + replacements.size() + " cleanedRegions=" + stagedRegions.size());
@@ -270,7 +296,7 @@ public final class MirrorMigrationCoordinator {
     private static java.util.List<Path> touchedFiles(Path root, LegacyVoidChunkCleanup.Plan cleanup)
             throws IOException {
         java.util.Set<Path> files = new java.util.LinkedHashSet<>();
-        for (String name : java.util.List.of("level.dat", WorldMetadata.FILE_NAME,
+        for (String name : java.util.List.of("level.dat", MirrorFormat.METADATA_FILE,
                      "data/minecraft/world_gen_settings.dat", "data/minecraft/world_clocks.dat")) {
             addExistingFile(files, root, root.resolve(name));
         }

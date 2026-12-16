@@ -3,6 +3,7 @@ package io.github.billstark001.worldmirror.download;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenAssets;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenCheck;
 import io.github.billstark001.worldmirror.io.WorldStructureCreator;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.legacy.LegacyVoidChunkCleanup;
 
 import java.io.IOException;
@@ -21,7 +22,7 @@ public final class MirrorMigrationPlan {
     public enum TerrainWork { NONE, REMOVE_LEGACY_VOID_CHUNKS }
 
     public record Inspection(Path worldFolder, State state, WorldMetadata metadata, WorldgenWork worldgenWork,
-            TerrainWork terrainWork, String problem) {
+            TerrainWork terrainWork, boolean formatMigration, String problem) {
         public boolean requiresApproval() {
             return state == State.OUTDATED;
         }
@@ -64,13 +65,23 @@ public final class MirrorMigrationPlan {
             case UNREADABLE -> {
                 return unavailable(normalized, State.UNREADABLE, "metadata_unreadable");
             }
-            case CURRENT -> {
+            case LEGACY, CURRENT -> {
             }
         }
+        boolean formatMigration = observed.schema() == WorldMetadata.Schema.LEGACY;
         WorldMetadata metadata = observed.metadata();
         if (metadata.hasFutureWorldgenSchema()
                 || metadata.hasFutureWorldgenAssets(dataVersion, MirrorWorldgenAssets.ASSET_REVISION)) {
             return noWork(normalized, State.FUTURE, metadata, null);
+        }
+        try {
+            int indexSchema = ChunkDatabase.schemaVersionReadOnly(normalized);
+            if (indexSchema > ChunkIndexStore.SCHEMA_VERSION)
+                return noWork(normalized, State.FUTURE, metadata, "index_schema_future");
+            if (!formatMigration && indexSchema != ChunkIndexStore.SCHEMA_VERSION)
+                return noWork(normalized, State.UNREADABLE, metadata, "index_schema_unavailable");
+        } catch (java.sql.SQLException | RuntimeException failure) {
+            return noWork(normalized, State.UNREADABLE, null, "index_or_metadata_unreadable");
         }
         if (!Files.isRegularFile(normalized.resolve("level.dat"))) {
             return noWork(normalized, State.UNREADABLE, metadata, "level_data_missing");
@@ -79,8 +90,9 @@ public final class MirrorMigrationPlan {
             try {
                 boolean matches = WorldStructureCreator.matchesSeededGeneration(
                         normalized, metadata.generation.settingsDigest());
-                return noWork(normalized, matches ? State.CURRENT : State.UNREADABLE, metadata,
-                        matches ? null : "seeded_generation_changed");
+                State state = !matches ? State.UNREADABLE : formatMigration ? State.OUTDATED : State.CURRENT;
+                return new Inspection(normalized, state, metadata, WorldgenWork.NONE, TerrainWork.NONE,
+                        formatMigration, matches ? null : "seeded_generation_changed");
             } catch (IOException | RuntimeException failure) {
                 return noWork(normalized, State.UNREADABLE, metadata, "seeded_generation_unreadable");
             }
@@ -109,9 +121,10 @@ public final class MirrorMigrationPlan {
         } else if (refreshAssets) {
             worldgenWork = WorldgenWork.REFRESH_VOID_ASSETS;
         }
-        State state = worldgenWork != WorldgenWork.NONE || terrainWork != TerrainWork.NONE ? State.OUTDATED
-                                                                                           : State.CURRENT;
-        return new Inspection(normalized, state, metadata, worldgenWork, terrainWork, null);
+        State state = formatMigration || worldgenWork != WorldgenWork.NONE || terrainWork != TerrainWork.NONE
+                ? State.OUTDATED
+                : State.CURRENT;
+        return new Inspection(normalized, state, metadata, worldgenWork, terrainWork, formatMigration, null);
     }
 
     private static Inspection unavailable(Path folder, State state, String problem) {
@@ -119,6 +132,6 @@ public final class MirrorMigrationPlan {
     }
 
     private static Inspection noWork(Path folder, State state, WorldMetadata metadata, String problem) {
-        return new Inspection(folder, state, metadata, WorldgenWork.NONE, TerrainWork.NONE, problem);
+        return new Inspection(folder, state, metadata, WorldgenWork.NONE, TerrainWork.NONE, false, problem);
     }
 }

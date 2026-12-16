@@ -57,6 +57,7 @@ class ProtectedSeedCaptureTest {
         assertEquals(1, staged.result().pendingConflicts());
         assertEquals(local, AnvilReader.readChunk(region, pos));
         assertEquals(Set.of(pos), ConflictManager.listConflicts(world, Level.OVERWORLD));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
             assertNull(db.queryChunk(DIMENSION, pos));
         }
@@ -66,10 +67,15 @@ class ProtectedSeedCaptureTest {
         var repeat = export(target, incoming, 300, new OverwriteResolver());
         assertTrue(repeat.successful());
         assertArrayEquals(pendingBytes, Files.readAllBytes(pending));
-        assertTrue(ConflictManager.resolveConflict(target, pos, Level.OVERWORLD, true));
+        assertEquals(ConflictManager.Outcome.APPLIED,
+                ConflictManager
+                        .resolve(target, Level.OVERWORLD,
+                                ConflictManager.preview(target, Level.OVERWORLD, Set.of(pos)), true)
+                        .get(pos));
 
         assertEquals(incoming.get("sections"), AnvilReader.readChunk(region, pos).get("sections"));
         assertTrue(ConflictManager.listConflicts(world, Level.OVERWORLD).isEmpty());
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
             var row = db.queryChunk(DIMENSION, pos);
             assertEquals(200, row.updateTime());
@@ -78,7 +84,12 @@ class ProtectedSeedCaptureTest {
 
         var manual = atPosition(SeedConversionTest.terrain("minecraft:dirt", "minecraft:plains"));
         assertEquals(1, export(target, manual, 400, new ManualResolver()).result().pendingConflicts());
-        assertTrue(ConflictManager.resolveConflict(target, pos, Level.OVERWORLD, true));
+        assertEquals(ConflictManager.Outcome.APPLIED,
+                ConflictManager
+                        .resolve(target, Level.OVERWORLD,
+                                ConflictManager.preview(target, Level.OVERWORLD, Set.of(pos)), true)
+                        .get(pos));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var db = ChunkDatabase.open(world, target.sourceId())) {
             assertEquals(400, db.queryChunk(DIMENSION, pos).updateTime());
         }

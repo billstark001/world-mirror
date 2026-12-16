@@ -313,12 +313,31 @@ public final class StatusScreen extends WorldMirrorTabbedScreen {
         if (conflictOperationInProgress || !target.equals(resolveStatusContext(client).target()))
             return;
         conflictOperationInProgress = true;
-        ConflictActions.resolveAll(target, overwrite, () -> {
-            conflictOperationInProgress = false;
-            if (ClientDialogs.currentScreen(client) == this) {
-                metrics.requestRefresh();
-                refresh();
+        ConflictActions.previewAll(target, reviewed -> {
+            if (ClientDialogs.currentScreen(client) != this
+                    || !target.equals(resolveStatusContext(client).target())) {
+                conflictOperationInProgress = false;
+                return;
             }
+            int count = reviewed.values().stream().mapToInt(java.util.Map::size).sum();
+            if (count == 0) {
+                conflictOperationInProgress = false;
+                return;
+            }
+            var prompt = new MirrorPrompt.Confirmation(
+                    new MirrorPrompt.Text("screen.worldmirror.status.conflicts"),
+                    new MirrorPrompt.Text("screen.worldmirror.status.reviewConflicts", count),
+                    new MirrorPrompt.Text(overwrite ? "screen.worldmirror.status.overwriteAll"
+                                                    : "screen.worldmirror.status.discardAll"),
+                    new MirrorPrompt.Text("gui.cancel"));
+            ClientDialogs.confirm(
+                    client, prompt, () -> ConflictActions.resolveAll(target, reviewed, overwrite, () -> {
+                        conflictOperationInProgress = false;
+                        if (ClientDialogs.currentScreen(client) == this) {
+                            metrics.requestRefresh();
+                            refresh();
+                        }
+                    }), () -> conflictOperationInProgress = false);
         });
     }
 

@@ -1,6 +1,6 @@
 package io.github.billstark001.worldmirror.ui.map;
 
-import io.github.billstark001.worldmirror.download.ChunkDatabase.ChunkRecord;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import net.minecraft.world.level.ChunkPos;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 

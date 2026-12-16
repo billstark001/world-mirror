@@ -238,7 +238,7 @@ World Mirror checks generator contents as well as metadata when opening a mirror
 | `lastSyncTime`              | Unix-millisecond capture timestamp of the newest successfully saved chunk. Existing values written by older versions as export completion times are left unchanged. |
 | `generation`                | Generator mode and its worldgen, asset, and void-cleanup revisions                                                                                                  |
 
-Per-chunk dirty-check metadata is stored in `data/world_mirror.sqlite`. During the graph upgrade, World Mirror backs up old metadata, commits any legacy chunk timestamps to SQLite, then publishes metadata schema 2. It archives `mirrors.json` after publishing the graph. An open or otherwise unavailable save can be retried after it closes. Old local display names with uncertain ownership are retained as unresolved import records.
+Per-chunk dirty-check metadata is stored in `data/world_mirror.sqlite`. During the graph upgrade, World Mirror backs up old metadata and a consistent index snapshot, then publishes metadata schema 3 and SQLite index version 1 together. It archives `mirrors.json` after publishing the graph. An open or otherwise unavailable save can be retried after it closes. Old local display names with uncertain ownership are retained as unresolved import records.
 
 Configuration and metadata JSON are replaced using same-directory temporary files. A failed final metadata write leaves the export queued for retry. Compressed world-data files are staged and read back before replacement. The NBT writer rejects oversized strings and keys, and staged files are validated before they replace live files.
 
@@ -442,3 +442,5 @@ Contributor-facing architecture, durability, logging, and file-recovery guidance
 ## License
 
 MIT
+
+Current storage uses metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to migrate metadata and the index together; keep the paired backup when downgrading. SQLite commits use the main database file (DELETE journal mode, FULL synchronization). Use Toolkit 0.1.3 or newer. This release migrates formats and hardens existing save and approval paths; player edit tracking and persistent rejection behavior are not enabled. See [the persistence contract](DATABASE.md).

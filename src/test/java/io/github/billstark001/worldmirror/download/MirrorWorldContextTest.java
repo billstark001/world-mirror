@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenAssets;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import io.github.billstark001.worldmirror.legacy.LegacyWorldMetadata;
@@ -24,12 +25,17 @@ class MirrorWorldContextTest {
     private static void createWorld(Path world) {
         assertTrue(io.github.billstark001.worldmirror.io.WorldStructureCreator.createVoidWorld(
                 world, "test", io.github.billstark001.worldmirror.io.WorldSettingsSnapshot.defaults()));
+        try {
+            ChunkDatabase.initialize(world, "server:example.test");
+        } catch (java.sql.SQLException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     @Test
     void classifiesUnversionedMetadataBeforeAndAfterExplicitUpgrade(@TempDir Path world) throws Exception {
         createWorld(world);
-        Files.writeString(world.resolve(WorldMetadata.FILE_NAME),
+        Files.writeString(world.resolve(MirrorFormat.METADATA_FILE),
                 JsonSupport.toPrettyJson(new LegacyMetadata("server:example.test", "server")));
 
         assertTrue(LegacyWorldMetadata.hasLegacyHeader(world));
@@ -43,7 +49,7 @@ class MirrorWorldContextTest {
     void rejectsNewerSchemasInsteadOfDowngradingThem(@TempDir Path world) {
         WorldMetadata metadata = metadata();
         metadata.generation = new WorldMetadata.Generation(WorldMetadata.GenerationMode.VOID,
-                WorldMetadata.CURRENT_WORLDGEN_SCHEMA + 1, MirrorWorldgenAssets.ASSET_REVISION + 1, 101, 0);
+                MirrorFormat.WORLDGEN_SCHEMA + 1, MirrorWorldgenAssets.ASSET_REVISION + 1, 101, 0);
         metadata.save(world);
 
         assertEquals(MirrorWorldContext.State.FUTURE, MirrorWorldContext.inspect(world, 100).state());
@@ -58,8 +64,8 @@ class MirrorWorldContextTest {
         metadata.markWorldgenCurrent(100, MirrorWorldgenAssets.ASSET_REVISION);
         var document =
                 com.google.gson.JsonParser.parseString(JsonSupport.toPrettyJson(metadata)).getAsJsonObject();
-        document.addProperty("metadataSchema", WorldMetadata.CURRENT_METADATA_SCHEMA + 1);
-        JsonSupport.writeDocument(world.resolve(WorldMetadata.FILE_NAME), document);
+        document.addProperty("metadataSchema", MirrorFormat.METADATA_SCHEMA + 1);
+        JsonSupport.writeDocument(world.resolve(MirrorFormat.METADATA_FILE), document);
 
         assertEquals(MirrorWorldContext.State.FUTURE, MirrorWorldContext.inspect(world, 100).state());
         assertFalse(MirrorMigrationPlan.inspect(world, 100).mayCreateOrWriteWithoutMigration());
@@ -72,7 +78,7 @@ class MirrorWorldContextTest {
         var document =
                 com.google.gson.JsonParser.parseString(JsonSupport.toPrettyJson(metadata)).getAsJsonObject();
         document.addProperty("format", "another-tool");
-        JsonSupport.writeDocument(world.resolve(WorldMetadata.FILE_NAME), document);
+        JsonSupport.writeDocument(world.resolve(MirrorFormat.METADATA_FILE), document);
 
         assertEquals(MirrorMigrationPlan.State.UNMANAGED, MirrorMigrationPlan.inspect(world, 100).state());
         assertTrue(WorldMetadata.loadIfPresent(world).isEmpty());
@@ -81,7 +87,7 @@ class MirrorWorldContextTest {
 
     @Test
     void aNonFileMetadataPathIsUnreadableInsteadOfANewSave(@TempDir Path world) throws Exception {
-        Files.createDirectory(world.resolve(WorldMetadata.FILE_NAME));
+        Files.createDirectory(world.resolve(MirrorFormat.METADATA_FILE));
         assertEquals(MirrorMigrationPlan.State.UNREADABLE, MirrorMigrationPlan.inspect(world, 100).state());
     }
 
@@ -120,7 +126,7 @@ class MirrorWorldContextTest {
         createWorld(world);
         WorldMetadata metadata = metadata();
         metadata.generation = new WorldMetadata.Generation(WorldMetadata.GenerationMode.VOID,
-                WorldMetadata.CURRENT_WORLDGEN_SCHEMA, MirrorWorldgenAssets.ASSET_REVISION, 100, 0);
+                MirrorFormat.WORLDGEN_SCHEMA, MirrorWorldgenAssets.ASSET_REVISION, 100, 0);
         metadata.save(world);
 
         MirrorMigrationPlan.Inspection pending = MirrorMigrationPlan.inspect(world, 100);

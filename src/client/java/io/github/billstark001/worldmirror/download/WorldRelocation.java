@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import io.github.billstark001.worldmirror.io.WorldWriteLock;
@@ -296,7 +298,7 @@ public final class WorldRelocation {
         if (plan.entries() == null)
             throw new IOException("Missing relocation entries");
         boolean movingClaim = plan.entries().contains(MirrorClaim.FILE_NAME);
-        if (movingClaim == plan.entries().contains(WorldMetadata.FILE_NAME))
+        if (movingClaim == plan.entries().contains(MirrorFormat.METADATA_FILE))
             throw new IOException("Missing relocation entries");
         Set<String> names = new HashSet<>();
         for (String name : plan.entries()) {
@@ -314,7 +316,7 @@ public final class WorldRelocation {
             if (!Files.notExists(journal, LinkOption.NOFOLLOW_LINKS) && !plan.equals(readPlan(journal))) {
                 throw new IOException("Conflicting relocation journals: " + root);
             }
-            Path metadataFile = root.resolve(WorldMetadata.FILE_NAME);
+            Path metadataFile = root.resolve(MirrorFormat.METADATA_FILE);
             if (!Files.notExists(metadataFile, LinkOption.NOFOLLOW_LINKS)) {
                 FileProof.requirePlainFile(metadataFile);
                 if (movingClaim || !plan.matchesMetadata(root)) {

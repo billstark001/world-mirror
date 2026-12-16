@@ -12,7 +12,10 @@ import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.ChunkUpdate;
 import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Action;
 import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Destination;
-import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.IndexStatus;
+import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Assessment;
+import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Reason;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.WritePolicy;
 import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
@@ -46,7 +49,7 @@ final class TerrainDimensionExport {
             long chunkReadNs, long resolveMergeWriteNs, long flushNs, long verificationNs,
             long recoveredCaptureTime, boolean recoveredIndex, int pendingConflicts) {}
 
-    private record StagedChunk(WriteStamp stamp, byte[] digest) {}
+    record StagedChunk(WriteStamp stamp, byte[] digest) {}
 
     private static final class StagedRegion {
         final Map<ChunkPos, StagedChunk> chunks = new HashMap<>();
@@ -75,6 +78,7 @@ final class TerrainDimensionExport {
     private final ChunkDatabase db;
     private final ChunkListener.DirtySnapshot snapshot;
     private final WorldMetadata metadata;
+    private final TerrainIndexRecovery recovery;
     private final boolean seeded, blend;
 
     private final Map<ChunkPos, WriteStamp> written = new HashMap<>();
@@ -99,6 +103,7 @@ final class TerrainDimensionExport {
         this.db = db;
         this.snapshot = snapshot;
         this.metadata = metadata;
+        recovery = new TerrainIndexRecovery(db, metadata, dimensionId);
         seeded = metadata != null && metadata.generation.mode() == WorldMetadata.GenerationMode.SEEDED;
         blend = seeded && metadata.generation.blendTerrain() && dimension.equals(Level.OVERWORLD);
     }
@@ -133,8 +138,8 @@ final class TerrainDimensionExport {
         private final RegionStorageInfo storageInfo =
                 new RegionStorageInfo("world_mirror", dimension, "chunk");
         private final StagedRegion staged = new StagedRegion();
-        private final Set<ChunkPos> indexedClean = new HashSet<>();
-        private final Map<ChunkPos, ChunkDatabase.ChunkRecord> claims = new HashMap<>();
+        private final Map<ChunkPos, Assessment> assessments = new HashMap<>();
+        private final Map<ChunkPos, ChunkRecord> claims = new HashMap<>();
         private RegionFile writer;
 
         RegionWrite(RegionCoordinates coordinates,
@@ -160,7 +165,9 @@ final class TerrainDimensionExport {
                     for (var entry : entries)
                         if (unreadable.contains(entry.getKey()))
                             settled.remove(entry.getKey());
-                    verified.written().forEach((pos, chunk) -> written.put(pos, chunk.stamp()));
+                    verified.written().forEach(
+                            (pos, chunk)
+                                    -> written.put(pos, chunk.stamp().verified(System.currentTimeMillis())));
                     if (!verified.complete()) {
                         WMLogger.warn("Region durability verification failed file=" + file + " verified="
                                 + verified.written().size() + " failed=" + verified.unreadable().size()
@@ -195,19 +202,10 @@ final class TerrainDimensionExport {
                 var row = claims.get(pos);
                 if (row == null)
                     continue;
-                long capturedAtMs = entry.getValue().capturedAtMs();
-                if (capturedAtMs <= row.updateTime()) {
-                    indexedClean.add(pos);
-                    continue;
-                }
                 if (sourcePriorities == null)
                     sourcePriorities = db.sourcePriorities(dimensionId);
-                var coordinate = new ChunkIndexStore.ChunkCoordinate(row.x(), row.z());
-                var incoming = new ChunkUpdate(dimensionId, coordinate, capturedAtMs, "world_mirror");
-                var existing = new ChunkIndexStore.ChunkRecord(
-                        row.x(), row.z(), row.updateTime(), row.updateSource());
-                if (ChunkUpdatePolicy.assess(incoming, existing, sourcePriorities) == IndexStatus.BLOCKED)
-                    indexedClean.add(pos);
+                assessments.put(pos,
+                        ChunkUpdatePolicy.assess(observation(pos, entry.getValue()), row, sourcePriorities));
             }
             timings.databaseLookupNs += System.nanoTime() - started;
         }
@@ -225,13 +223,17 @@ final class TerrainDimensionExport {
             }
             staged.reused.forEach((pos, stamp) -> {
                 if (!unreadable.contains(pos))
-                    written.put(pos, stamp);
+                    written.put(pos, stamp.verified(System.currentTimeMillis()));
             });
             return true;
         }
 
-        private boolean shouldSkip(ChunkPos pos, ChunkListener.CapturedChunk capture) throws SQLException {
-            return db.shouldSkipUpdate(dimensionId, pos, "world_mirror", capture.capturedAtMs());
+        private ChunkUpdate observation(ChunkPos pos, ChunkListener.CapturedChunk capture) {
+            var coordinate =
+                    new ChunkIndexStore.ChunkCoordinate(pos.getRegionX() * 32 + pos.getRegionLocalX(),
+                            pos.getRegionZ() * 32 + pos.getRegionLocalZ());
+            return new ChunkUpdate(
+                    dimensionId, coordinate, capture.capturedAtMs(), "world_mirror", null, null);
         }
 
         private Map<ChunkPos, StagedChunk> stage() throws IOException {
@@ -291,7 +293,8 @@ final class TerrainDimensionExport {
         private RegionMerge.Verification<ChunkPos> verify(Map<ChunkPos, StagedChunk> expected) {
             long started = System.nanoTime();
             try {
-                return verifyWrittenRegion(file, coordinates.x(), coordinates.z(), expected);
+                return TerrainRegionVerification.verifyWrittenRegion(
+                        file, coordinates.x(), coordinates.z(), expected);
             } finally {
                 timings.verificationNs += System.nanoTime() - started;
             }
@@ -302,20 +305,20 @@ final class TerrainDimensionExport {
             TerrainChunkNbt.requireCoordinates(captured.nbt(), pos);
             CompoundTag local = readChunk(region, pos);
             var claim = claims.get(pos);
+            var recovered = recovery.reconcile(pos, local, claim);
+            if (!java.util.Objects.equals(claim, recovered)) {
+                claim = recovered;
+                if (claim == null)
+                    claims.remove(pos);
+                else
+                    claims.put(pos, claim);
+                assessments.put(pos, db.assessUpdate(observation(pos, captured)));
+            }
+            timings.recoveredIndex = recovery.changed();
+            timings.recoveredCaptureTime = recovery.captureTime();
             boolean generatedClaim = metadata != null && claim != null
                     && ChunkIndexStore.SEED_GENERATED.equals(claim.updateSource());
             boolean unindexed = metadata != null && claim == null;
-            if (local != null && (generatedClaim || unindexed)) {
-                var receipt = SeedCaptureReceipt.read(local, metadata.nodeId);
-                if (receipt != null) {
-                    settleReceipt(pos, receipt.source(), receipt.time());
-                    if (receipt.time() >= captured.capturedAtMs() || shouldSkip(pos, captured)) {
-                        settled.put(pos, stamp(captured));
-                        return;
-                    }
-                    generatedClaim = false;
-                }
-            }
             boolean seedCandidate = generatedClaim || unindexed;
             var generated = local == null ? null : SeedChunkProvenance.read(local);
             boolean replaceGenerated = seedCandidate && generated != null
@@ -324,9 +327,9 @@ final class TerrainDimensionExport {
                     && (generatedClaim || (seedCandidate && SeedChunkProvenance.hasMarker(local)));
             Action action = ChunkUpdatePolicy.decide(WritePolicy.LIVE_SYNC,
                     local == null ? Destination.MISSING : Destination.PRESENT,
-                    indexedClean.contains(pos) ? IndexStatus.BLOCKED : IndexStatus.ELIGIBLE);
+                    assessments.getOrDefault(pos, new Assessment(Reason.UNINDEXED, null)));
             if (action == Action.PRESERVE) {
-                settled.put(pos, stamp(captured));
+                settled.put(pos, WriteStamp.settled(captured));
                 return;
             }
             if (action == Action.REPAIR_INDEX) {
@@ -341,7 +344,7 @@ final class TerrainDimensionExport {
             boolean existsLocally = local != null && !replaceGenerated;
             var decision = resolver.decide(new ConflictContext(existsLocally, protectedSeed));
             if (decision == Decision.KEEP) {
-                settled.put(pos, stamp(captured));
+                settled.put(pos, WriteStamp.settled(captured));
                 return;
             }
             if (local != null
@@ -365,20 +368,22 @@ final class TerrainDimensionExport {
             }
         }
 
-        private void settleReceipt(ChunkPos pos, String source, long time) throws IOException {
-            if (!db.recordUpdates(dimensionId, Map.of(pos, time), source))
-                throw new IOException("Could not repair captured seed index receipt");
-            timings.recoveredIndex = true;
-            if ("world_mirror".equals(source))
-                timings.recoveredCaptureTime = Math.max(timings.recoveredCaptureTime, time);
-        }
-
         private void materializeAndWrite(ChunkPos pos, ChunkListener.CapturedChunk capture, CompoundTag local,
                 boolean replaceGenerated, Decision decision) throws Exception {
             long started = System.nanoTime();
             var materialized = snapshot.materialize(dimension, pos, capture);
             timings.materializeNs += System.nanoTime() - started;
             CompoundTag chunk = materialized.nbt();
+            String inputDigest = ChunkCaptureReceipt.inputDigest(chunk);
+            CaptureReceipt receipt = metadata == null
+                    ? null
+                    : new CaptureReceipt(ChunkCaptureReceipt.scope(metadata, dimensionId, pos),
+                              "world_mirror", capture.capturedAtMs(), null,
+                              metadata.parentNodeId == null
+                                      ? null
+                                      : new CaptureReceipt.Input(metadata.parentNodeId, "world_mirror",
+                                                capture.capturedAtMs(), inputDigest),
+                              null);
             started = System.nanoTime();
             SeedChunkProvenance.strip(chunk);
             if (seeded)
@@ -386,7 +391,7 @@ final class TerrainDimensionExport {
             BlockEntityNbtSupport.removeIncompatible(chunk, pos);
             BlockEntityNbtSupport.applyContainerOverlays(dimension, chunk, containers);
             if (decision == Decision.DEFER) {
-                staged.conflicts.add(pos, materialized, metadata == null ? null : metadata.nodeId);
+                staged.conflicts.add(pos, materialized, receipt);
                 if (staged.conflicts.needsFlush())
                     flushConflicts();
                 timings.resolveMergeWriteNs += System.nanoTime() - started;
@@ -397,14 +402,16 @@ final class TerrainDimensionExport {
                 BlockEntityNbtSupport.mergeChunkBlockEntities(chunk, local, pos, dimension, containers);
             if (blend && !chunk.contains(SeedTerrainDigest.BLENDING_DATA)
                     && (SeedTerrainBlending.ownsBlend(local, metadata.generation.seedEpoch())
-                            || bordersUnwritten(regionDir, pos, captures.keySet(), occupancy))
+                            || TerrainRegionVerification.bordersUnwritten(
+                                    regionDir, pos, captures.keySet(), occupancy))
                     && SeedTerrainBlending.canDonateBlend(chunk))
                 SeedTerrainBlending.markBlend(chunk, metadata.generation.seedEpoch());
-            if (replaceGenerated)
-                SeedCaptureReceipt.write(chunk, metadata.nodeId, capture.capturedAtMs());
-            if (existsLocally && TerrainChunkNbt.equivalent(local, chunk)) {
-                staged.reused.put(
-                        pos, new WriteStamp(materialized.revision(), materialized.capturedAtMs(), false));
+            if (receipt != null)
+                ChunkCaptureReceipt.write(chunk, receipt);
+            if (existsLocally && (receipt == null || canReuseManagedReceipt(local, receipt))
+                    && TerrainChunkNbt.equivalent(ChunkCaptureReceipt.withoutReceipt(local),
+                            ChunkCaptureReceipt.withoutReceipt(chunk))) {
+                staged.reused.put(pos, savedStamp(pos, materialized, local, receipt, false));
             } else {
                 NbtWriteSupport.validateStrings(chunk);
                 if (writer == null)
@@ -412,7 +419,8 @@ final class TerrainDimensionExport {
                 var output = writer.getChunkDataOutputStream(pos);
                 try {
                     byte[] digest = NbtWriteSupport.writeChunkAndDigest(chunk, output);
-                    staged.chunks.put(pos, new StagedChunk(stamp(materialized), digest));
+                    staged.chunks.put(pos,
+                            new StagedChunk(savedStamp(pos, materialized, chunk, receipt, true), digest));
                 } catch (IOException | RuntimeException failure) {
                     unreadable.add(pos);
                     throw failure;
@@ -421,79 +429,36 @@ final class TerrainDimensionExport {
             timings.resolveMergeWriteNs += System.nanoTime() - started;
         }
 
+        private boolean canReuseManagedReceipt(CompoundTag local, CaptureReceipt incoming) {
+            if (!ChunkCaptureReceipt.hasReceipt(local) || ChunkCaptureReceipt.hasLegacyReceipt(local))
+                return false;
+            try {
+                var installed = ChunkCaptureReceipt.read(local, incoming.scope());
+                return installed != null && installed.source().equals(incoming.source())
+                        && java.util.Objects.equals(installed.editRevision(), incoming.editRevision());
+            } catch (IllegalArgumentException unusableProof) {
+                // Equal terrain still needs one physical write to install a valid managed proof.
+                return false;
+            }
+        }
+
+        private WriteStamp savedStamp(ChunkPos pos, ChunkListener.CapturedChunk capture, CompoundTag saved,
+                CaptureReceipt receipt, boolean physicalWrite) {
+            var prior = claims.get(pos);
+            String proof = ChunkCaptureReceipt.payloadDigest(saved);
+            var row = receipt == null
+                    ? new ChunkRecord(pos.getRegionX() * 32 + pos.getRegionLocalX(),
+                              pos.getRegionZ() * 32 + pos.getRegionLocalZ(), capture.capturedAtMs(),
+                              "world_mirror", null, proof, null, null, null, null, null)
+                    : receipt.indexRecord(proof, null);
+            return new WriteStamp(capture.revision(), capture.capturedAtMs(), physicalWrite, prior, row);
+        }
+
         private void flushConflicts() {
             int candidates = staged.conflicts.size();
             int verified = staged.conflicts.flush(
                     worldFolder, dimension, metadata == null ? null : metadata.nodeId, savedConflicts);
             staged.failed |= verified < candidates;
         }
-    }
-
-    private static RegionMerge.Verification<ChunkPos> verifyWrittenRegion(
-            Path regionFile, int regionX, int regionZ, Map<ChunkPos, StagedChunk> staged) {
-        Set<ChunkPos> verified = new HashSet<>();
-        Set<ChunkPos> unreadable = new HashSet<>(staged.keySet());
-        boolean regionUsable = false;
-        try (var reader = AnvilReader.inspect(regionFile, regionX, regionZ)) {
-            var inspection = reader.inspection();
-            if (!inspection.usable()) {
-                return new RegionMerge.Verification<>(false, Set.of(), unreadable);
-            }
-            unreadable.addAll(inspection.invalidChunks());
-            regionUsable = true;
-            for (ChunkPos pos : staged.keySet()) {
-                if (inspection.invalidChunks().contains(pos))
-                    continue;
-                if (matchesStagedChunk(reader, pos, staged.get(pos))) {
-                    verified.add(pos);
-                    unreadable.remove(pos);
-                }
-            }
-        } catch (Exception ignored) {
-            // Treat an inspection/open failure as a failed durability check.
-        }
-        return new RegionMerge.Verification<>(regionUsable, verified, unreadable);
-    }
-
-    private static boolean matchesStagedChunk(AnvilReader.Reader reader, ChunkPos pos, StagedChunk staged) {
-        try {
-            return reader.matches(pos, staged.digest());
-        } catch (Exception ignored) {
-            // The summary warning contains the region and failure count.
-            return false;
-        }
-    }
-
-    private static boolean bordersUnwritten(Path regionDir, ChunkPos pos, Set<ChunkPos> candidates,
-            Map<RegionCoordinates, Set<ChunkPos>> occupancy) {
-        int x = pos.getRegionX() * 32 + pos.getRegionLocalX();
-        int z = pos.getRegionZ() * 32 + pos.getRegionLocalZ();
-        for (int dz = -1; dz <= 1; dz++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                if (dx == 0 && dz == 0)
-                    continue;
-                var neighbor = new ChunkPos(x + dx, z + dz);
-                var key = new RegionCoordinates(neighbor.getRegionX(), neighbor.getRegionZ());
-                if (candidates.contains(neighbor))
-                    continue;
-                var present = occupancy.get(key);
-                if (present == null) {
-                    var path = regionDir.resolve("r." + key.x() + "." + key.z() + ".mca");
-                    try {
-                        present = McaWriteSupport.listChunkPositions(path, key.x(), key.z());
-                    } catch (IOException unreadable) {
-                        continue; // An unreadable neighboring region is not proof of a hole.
-                    }
-                    occupancy.put(key, present);
-                }
-                if (!present.contains(neighbor))
-                    return true;
-            }
-        }
-        return false;
-    }
-
-    private static WriteStamp stamp(ChunkListener.CapturedChunk captured) {
-        return new WriteStamp(captured.revision(), captured.capturedAtMs());
     }
 }

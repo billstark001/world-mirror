@@ -2,6 +2,8 @@ package io.github.billstark001.worldmirror.download;
 
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkCoordinate;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
+import io.github.billstark001.worldmirror.legacy.LegacyChunkIndex;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.util.FileProof;
 import io.github.billstark001.worldmirror.util.WMLogger;
@@ -13,16 +15,13 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
@@ -32,18 +31,15 @@ import java.util.stream.Collectors;
 
 /** Minecraft and SQLite-driver adapter for the shared World Mirror chunk index. */
 public class ChunkDatabase implements Closeable {
-    private static final Object SQLITE_INIT_LOCK = new Object();
     private static final ReentrantReadWriteLock[] REPLACEMENT_LOCKS =
             IntStream.range(0, 64)
                     .mapToObj(ignored -> new ReentrantReadWriteLock(true))
                     .toArray(ReentrantReadWriteLock[] ::new);
-    private static volatile boolean sqliteNativeDirectoryConfigured;
-    private static volatile boolean sqliteDriverLoaded;
 
     private final Connection connection;
     private final ChunkIndexStore store;
 
-    private ChunkDatabase(Connection connection, String sourceId) {
+    private ChunkDatabase(Connection connection, String sourceId) throws SQLException {
         this.connection = connection;
         this.store = new ChunkIndexStore(connection, sourceId);
     }
@@ -90,18 +86,33 @@ public class ChunkDatabase implements Closeable {
     }
 
     public static void configureSqliteNativeDirectory() {
-        synchronized (SQLITE_INIT_LOCK) {
-            configureSqliteNativeDirectoryLocked();
+        ChunkDatabaseConnections.configureNativeDirectory();
+    }
+
+    /** Creates a current index for an explicitly new or staged save. */
+    public static void initialize(Path worldFolder, String sourceId) throws SQLException {
+        Objects.requireNonNull(sourceId, "sourceId");
+        try (Connection connection = openWritableConnection(worldFolder)) {
+            ChunkIndexStore.initialize(connection);
         }
     }
 
-    /** Opens an index and seeds the shared contract's default update sources. */
+    /** Opens an existing current index. Schema migration belongs to the save transaction. */
     public static ChunkDatabase open(Path worldFolder, String sourceId) throws SQLException {
         Objects.requireNonNull(worldFolder, "worldFolder");
         Objects.requireNonNull(sourceId, "sourceId");
+        if (!Files.isRegularFile(worldFolder.resolve(MirrorFormat.DATABASE_FILE)))
+            throw new SQLException("Mirror chunk index is missing; recovery or migration is required");
         Connection connection = openWritableConnection(worldFolder);
         try {
-            ChunkIndexStore.initialize(connection);
+            ChunkIndexStore.requireCurrent(connection);
+            try (Statement statement = connection.createStatement()) {
+                try (var mode = statement.executeQuery("PRAGMA journal_mode=DELETE")) {
+                    if (!mode.next() || !"delete".equalsIgnoreCase(mode.getString(1)))
+                        throw new SQLException("Chunk index cannot use main-file commits");
+                }
+                statement.execute("PRAGMA synchronous=FULL");
+            }
             return new ChunkDatabase(connection, sourceId);
         } catch (SQLException | RuntimeException failure) {
             try {
@@ -122,14 +133,7 @@ public class ChunkDatabase implements Closeable {
         } catch (IOException failure) {
             throw new SQLException("Cannot open chunk index: " + database, failure);
         }
-        return openConnection("jdbc:sqlite:" + database.toAbsolutePath());
-    }
-
-    /** Forces SQLite commits before retiring their corresponding pending conflict records. */
-    public void syncCommits() throws SQLException {
-        try (Statement statement = connection.createStatement()) {
-            statement.execute("PRAGMA synchronous=FULL");
-        }
+        return ChunkDatabaseConnections.open("jdbc:sqlite:" + database.toAbsolutePath());
     }
 
     /** Bring an existing save index up to date. The caller holds the save's native write lease. */
@@ -138,19 +142,46 @@ public class ChunkDatabase implements Closeable {
             requireSafeFiles(worldFolder);
             Path database = worldFolder.resolve(MirrorFormat.DATABASE_FILE);
             if (Files.notExists(database))
-                return;
+                throw new IOException("Cannot upgrade a missing chunk index: " + database);
             var writable = new SQLiteConfig();
             writable.setOpenMode(SQLiteOpenMode.READWRITE);
             writable.resetOpenMode(SQLiteOpenMode.CREATE);
-            try (Connection connection = openConnection(
+            try (Connection connection = ChunkDatabaseConnections.open(
                          "jdbc:sqlite:" + database.toAbsolutePath(), writable.toProperties())) {
-                if (!ChunkIndexStore.hasRegisteredSource(connection, ChunkIndexStore.REPLAY_IMPORT)
-                        || !ChunkIndexStore.hasRegisteredSource(connection, ChunkIndexStore.SEED_GENERATED)) {
+                if (ChunkIndexStore.schemaVersion(connection) == 0)
+                    LegacyChunkIndex.migrate(connection);
+                else
                     ChunkIndexStore.initialize(connection);
-                    WMLogger.info("Mirror chunk index source registrations upgraded world=" + worldFolder);
-                }
+                ChunkIndexStore.requireCurrent(connection);
             }
         }
+    }
+
+    /** Closes the WAL generation before a paired metadata/index file replacement. */
+    public static void checkpointForReplacement(Path worldFolder) throws SQLException, IOException {
+        requireSafeFiles(worldFolder);
+        Path database = worldFolder.resolve(MirrorFormat.DATABASE_FILE);
+        if (Files.notExists(database))
+            return;
+        var config = new SQLiteConfig();
+        config.setOpenMode(SQLiteOpenMode.READWRITE);
+        config.resetOpenMode(SQLiteOpenMode.CREATE);
+        try (var connection = ChunkDatabaseConnections.open(
+                     "jdbc:sqlite:" + database.toAbsolutePath(), config.toProperties());
+                var statement = connection.createStatement()) {
+            statement.execute("PRAGMA synchronous=FULL");
+            try (var result = statement.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)")) {
+                if (result.next() && result.getInt(1) != 0)
+                    throw new SQLException("Chunk index is busy during replacement checkpoint");
+            }
+            try (var result = statement.executeQuery("PRAGMA journal_mode=DELETE")) {
+                if (!result.next() || !"delete".equalsIgnoreCase(result.getString(1)))
+                    throw new SQLException("Cannot retire chunk index WAL generation");
+            }
+        }
+        for (String suffix : List.of("-wal", "-shm", "-journal"))
+            if (Files.exists(database.resolveSibling(database.getFileName() + suffix)))
+                throw new IOException("Chunk index sidecar remains during replacement: " + suffix);
     }
 
     /** Copy one consistent SQLite snapshot into an empty staging path, including committed WAL rows. */
@@ -166,7 +197,8 @@ public class ChunkDatabase implements Closeable {
         Files.createDirectories(target.getParent());
         SQLiteConfig readOnly = new SQLiteConfig();
         readOnly.setReadOnly(true);
-        try (Connection connection = openConnection("jdbc:sqlite:" + source, readOnly.toProperties());
+        try (Connection connection =
+                        ChunkDatabaseConnections.open("jdbc:sqlite:" + source, readOnly.toProperties());
                 var statement = connection.prepareStatement("VACUUM INTO ?")) {
             statement.setString(1, target.toString());
             statement.execute();
@@ -213,32 +245,9 @@ public class ChunkDatabase implements Closeable {
     }
 
     /** Unavailable durability/priority evidence must defer writes, not authorize them. */
-    public boolean shouldSkipUpdate(String dimension, int x, int z, String newUpdateSource, long newTimestamp)
-            throws SQLException {
-        return store.shouldSkipUpdate(dimension, x, z, newUpdateSource, newTimestamp);
-    }
-
-    public boolean shouldSkipUpdate(
-            String dimension, ChunkPos chunk, String newUpdateSource, long newTimestamp) throws SQLException {
-        ChunkCoordinate position = coordinate(chunk);
-        return shouldSkipUpdate(dimension, position.x(), position.z(), newUpdateSource, newTimestamp);
-    }
-
-    /** A database row is recorded only after the region entry has been verified. */
-    public boolean recordUpdates(String dimension, Map<ChunkPos, Long> timestamps, String updateSource) {
-        if (timestamps.isEmpty())
-            return true;
-        Map<ChunkCoordinate, Long> coordinates = new HashMap<>();
-        timestamps.forEach((chunk, time) -> coordinates.put(coordinate(chunk), time));
-        try {
-            store.recordUpdates(dimension, coordinates, updateSource);
-            return true;
-        } catch (SQLException e) {
-            WMLogger.warn(
-                    "Chunk durability commit failed dimension=" + dimension + " updates=" + timestamps.size(),
-                    e);
-            return false;
-        }
+    public io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Assessment assessUpdate(
+            io.github.billstark001.worldmirror.format.ChunkUpdate incoming) throws SQLException {
+        return store.assessUpdate(incoming);
     }
 
     public boolean removeUnreadableUpdates(String dimension, Set<ChunkPos> chunks) {
@@ -274,32 +283,45 @@ public class ChunkDatabase implements Closeable {
                 chunk.getRegionZ() * ChunkPos.REGION_SIZE + chunk.getRegionLocalZ());
     }
 
-    public record ChunkRecord(int x, int z, long updateTime, String updateSource) {}
-
     public ChunkRecord queryChunk(String dimension, ChunkPos chunk) throws SQLException {
         var pos = coordinate(chunk);
         var row = store.queryChunk(dimension, pos.x(), pos.z());
-        return row == null ? null : toChunkRecord(row);
+        return row;
     }
 
     public List<ChunkRecord> queryRegion(String dimension, int regionX, int regionZ) throws SQLException {
-        return toChunkRecords(store.queryRegion(dimension, regionX, regionZ));
+        return store.queryRegion(dimension, regionX, regionZ);
     }
 
     public Map<String, Integer> sourcePriorities(String dimension) throws SQLException {
         return store.sourcePriorities(dimension);
     }
 
+    /** Publishes complete verified records only while every expected row still matches. */
+    public Set<ChunkPos> publishVerified(String dimension, Map<ChunkPos, ChunkRecord> expected,
+            Map<ChunkPos, ChunkRecord> saved) throws SQLException {
+        Map<ChunkCoordinate, ChunkRecord> previous = new HashMap<>();
+        Map<ChunkCoordinate, ChunkRecord> next = new HashMap<>();
+        expected.forEach((pos, row) -> previous.put(coordinate(pos), row));
+        saved.forEach((pos, row) -> next.put(coordinate(pos), row));
+        return store.publishVerified(dimension, previous, next)
+                .stream()
+                .map(pos -> new ChunkPos(pos.x(), pos.z()))
+                .collect(Collectors.toSet());
+    }
+
+    /** Returns -1 only for an absent index; invalid indexes remain errors. */
+    public static int schemaVersionReadOnly(Path worldFolder) throws SQLException {
+        return withReadOnlyConnection(worldFolder, -1, connection -> {
+            int version = ChunkIndexStore.schemaVersion(connection);
+            if (version == ChunkIndexStore.SCHEMA_VERSION)
+                ChunkIndexStore.requireCurrent(connection);
+            return version;
+        });
+    }
+
     public List<ChunkRecord> queryAll(String dimension) throws SQLException {
-        return toChunkRecords(store.queryAll(dimension));
-    }
-
-    private static List<ChunkRecord> toChunkRecords(List<ChunkIndexStore.ChunkRecord> records) {
-        return records.stream().map(ChunkDatabase::toChunkRecord).toList();
-    }
-
-    private static ChunkRecord toChunkRecord(ChunkIndexStore.ChunkRecord record) {
-        return new ChunkRecord(record.x(), record.z(), record.updateTime(), record.updateSource());
+        return store.queryAll(dimension);
     }
 
     /** Missing indexes are empty; unreadable indexes have no trustworthy empty result. */
@@ -313,11 +335,16 @@ public class ChunkDatabase implements Closeable {
         return queryReadOnly(worldFolder, sourceId, dimension, true);
     }
 
+    public static List<ChunkRecord> queryRegionReadOnly(Path worldFolder, String sourceId, String dimension,
+            int regionX, int regionZ) throws SQLException {
+        return withReadOnlyIndex(
+                worldFolder, sourceId, List.of(), index -> index.queryRegion(dimension, regionX, regionZ));
+    }
+
     private static List<ChunkRecord> queryReadOnly(
             Path worldFolder, String sourceId, String dimension, boolean visibleOnly) throws SQLException {
         return withReadOnlyIndex(worldFolder, sourceId, List.of(),
-                index
-                -> toChunkRecords(visibleOnly ? index.queryVisible(dimension) : index.queryAll(dimension)));
+                index -> visibleOnly ? index.queryVisible(dimension) : index.queryAll(dimension));
     }
 
     /** Returns -1 when the durable count cannot be read. */
@@ -383,15 +410,43 @@ public class ChunkDatabase implements Closeable {
             }
             if (Files.notExists(database))
                 return missing;
-            SQLiteConfig config = new SQLiteConfig();
-            config.setReadOnly(true);
-            try (Connection connection = openConnection(
-                         "jdbc:sqlite:" + database.toAbsolutePath(), config.toProperties())) {
-                try (Statement statement = connection.createStatement()) {
-                    statement.execute("PRAGMA query_only=TRUE");
-                }
-                return read.query(connection);
+            return readHistoricalConnection(worldFolder, database, read);
+        }
+    }
+
+    private static <T> T readHistoricalConnection(Path worldFolder, Path database, ReadConnection<T> read)
+            throws SQLException {
+        try {
+            if (!hasJournal(database))
+                return readConnection(database, read);
+            try (var snapshot = SeedIndexSnapshot.open(worldFolder, () -> {})) {
+                if (snapshot.root() == null)
+                    throw new IOException("Chunk index disappeared during read");
+                return readConnection(snapshot.root().resolve(MirrorFormat.DATABASE_FILE), read);
             }
+        } catch (IOException failure) {
+            throw new SQLException("Cannot isolate historical chunk index journals", failure);
+        }
+    }
+
+    private static boolean hasJournal(Path database) throws IOException {
+        for (String suffix : List.of("-wal", "-journal")) {
+            Path sidecar = database.resolveSibling(database.getFileName() + suffix);
+            if (Files.exists(sidecar) && Files.size(sidecar) > 0)
+                return true;
+        }
+        return false;
+    }
+
+    private static <T> T readConnection(Path database, ReadConnection<T> read) throws SQLException {
+        SQLiteConfig config = new SQLiteConfig();
+        config.setReadOnly(true);
+        try (Connection connection = ChunkDatabaseConnections.open(
+                     "jdbc:sqlite:" + database.toAbsolutePath(), config.toProperties())) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("PRAGMA query_only=TRUE");
+            }
+            return read.query(connection);
         }
     }
 
@@ -402,48 +457,5 @@ public class ChunkDatabase implements Closeable {
         } catch (SQLException e) {
             WMLogger.warn("Chunk database close failed", e);
         }
-    }
-
-    private static Connection openConnection(String url) throws SQLException {
-        synchronized (SQLITE_INIT_LOCK) {
-            ensureSqliteDriverReadyLocked();
-            return DriverManager.getConnection(url);
-        }
-    }
-
-    private static Connection openConnection(String url, Properties properties) throws SQLException {
-        synchronized (SQLITE_INIT_LOCK) {
-            ensureSqliteDriverReadyLocked();
-            return DriverManager.getConnection(url, properties);
-        }
-    }
-
-    private static void ensureSqliteDriverReadyLocked() throws SQLException {
-        configureSqliteNativeDirectoryLocked();
-        if (sqliteDriverLoaded)
-            return;
-        try {
-            Class.forName("org.sqlite.JDBC");
-            sqliteDriverLoaded = true;
-        } catch (ClassNotFoundException e) {
-            throw new SQLException("SQLite JDBC driver is not available", e);
-        }
-    }
-
-    private static void configureSqliteNativeDirectoryLocked() {
-        if (sqliteNativeDirectoryConfigured)
-            return;
-        if (System.getProperty("org.sqlite.tmpdir") == null) {
-            Path nativeDir = Paths.get(System.getProperty("java.io.tmpdir"), "worldmirror-sqlite-native",
-                    Long.toString(ProcessHandle.current().pid()));
-            try {
-                Files.createDirectories(nativeDir);
-                System.setProperty("org.sqlite.tmpdir", nativeDir.toAbsolutePath().toString());
-                WMLogger.debug("SQLite native temp dir: " + nativeDir.toAbsolutePath());
-            } catch (Exception e) {
-                WMLogger.warn("SQLite native temp directory setup failed path=" + nativeDir, e);
-            }
-        }
-        sqliteNativeDirectoryConfigured = true;
     }
 }

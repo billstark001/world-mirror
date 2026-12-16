@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import com.google.gson.JsonParser;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import io.github.billstark001.worldmirror.io.AnvilReader;
@@ -49,9 +51,10 @@ class SeededTerrainRepairTest {
                 Map.of(CAPTURE, captured, FLOW, mixedAir(FLOW, MIRROR_BIOME), EMPTY,
                         mixedAir(EMPTY, MIRROR_BIOME), AMBIGUOUS, mixedAir(AMBIGUOUS, MIRROR_BIOME), INDEXED,
                         mixedAir(INDEXED, MIRROR_BIOME)));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates(
-                    "minecraft:overworld", Map.of(CAPTURE, 42L, INDEXED, 43L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L, INDEXED, 43L), "world_mirror"));
         }
         var archive =
                 SeedConversion.apply(SeedConversion.preview(target, SeedConversion.Request.set(25, false)));
@@ -100,7 +103,7 @@ class SeededTerrainRepairTest {
                 SeedConversion.apply(SeedConversion.preview(target, SeedConversion.Request.set(25, false)));
         Files.delete(archive);
         var old = emulateAlpha(world);
-        var metadata = world.resolve(WorldMetadata.FILE_NAME);
+        var metadata = world.resolve(MirrorFormat.METADATA_FILE);
         byte[] previous = Files.readAllBytes(metadata);
         assertFalse(repair(world));
         assertArrayEquals(previous, Files.readAllBytes(metadata));
@@ -147,8 +150,10 @@ class SeededTerrainRepairTest {
         var archivedOwnedAir = mixedAir(AMBIGUOUS, MIRROR_BIOME);
         McaWriteSupport.writeChunks(
                 region, Level.OVERWORLD, Map.of(FLOW, nativeAir, AMBIGUOUS, archivedOwnedAir));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
         }
         SeedConversion.apply(SeedConversion.preview(target, SeedConversion.Request.set(25, false)));
         var currentOwnedAir = mixedAir(AMBIGUOUS, PLAINS);
@@ -221,7 +226,7 @@ class SeededTerrainRepairTest {
     }
 
     private static WorldMetadata emulateAlpha(Path world) throws Exception {
-        var path = world.resolve(WorldMetadata.FILE_NAME);
+        var path = world.resolve(MirrorFormat.METADATA_FILE);
         var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
         json.addProperty("modVersion", "0.6.0-alpha.1");
         json.getAsJsonObject("generation").addProperty("cleanupRevision", 1);
@@ -273,7 +278,7 @@ class SeededTerrainRepairTest {
         provenance.putBoolean(SeedTerrainDigest.SEED_EDITED, edited);
         var attachments = new CompoundTag();
         attachments.put(SeedTerrainDigest.ATTACHMENT, provenance);
-        chunk.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        chunk.put(MirrorFormat.ATTACHMENTS, attachments);
     }
 
     private static void addDeepReactionWall(CompoundTag chunk) {

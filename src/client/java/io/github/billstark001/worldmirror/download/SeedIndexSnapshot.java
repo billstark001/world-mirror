@@ -28,7 +28,7 @@ final class SeedIndexSnapshot implements AutoCloseable {
         this.root = root;
     }
 
-    /** The caller holds the native world lease and excludes cooperative index readers. */
+    /** Copies one stable file generation. Mutation approvals additionally hold the native and replacement leases. */
     static SeedIndexSnapshot open(Path world, Runnable checkpoint) throws IOException {
         var versions = versions(world);
         if (!versions.containsKey(DATABASE)) {

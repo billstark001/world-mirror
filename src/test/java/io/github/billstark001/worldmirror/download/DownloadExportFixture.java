@@ -57,12 +57,20 @@ abstract class DownloadExportFixture {
                 new ExportWork.Context(ExportWork.Trigger.STOP, false, ExportTestTargets.session(source)),
                 ChunkListener.snapshotOf(Map.of(Level.OVERWORLD,
                         Map.of(new ChunkPos(0, 0),
-                                new ChunkListener.CapturedChunk(new CompoundTag(), 100L, 3L, false)))),
+                                new ChunkListener.CapturedChunk(
+                                        terrain(new ChunkPos(0, 0)), 100L, 3L, false)))),
                 Map.of(Level.OVERWORLD, Map.of(new ChunkPos(0, 0), update)), Map.of(), 0L,
                 OptionalLong.empty());
     }
 
     static Map<ResourceKey<Level>, Map<BlockPos, CompoundTag>> containers(CompoundTag value) {
         return Map.of(Level.OVERWORLD, Map.of(BlockPos.ZERO, value));
+    }
+
+    static CompoundTag terrain(ChunkPos pos) {
+        var chunk = new CompoundTag();
+        chunk.putInt("xPos", pos.getRegionX() * 32 + pos.getRegionLocalX());
+        chunk.putInt("zPos", pos.getRegionZ() * 32 + pos.getRegionLocalZ());
+        return chunk;
     }
 }

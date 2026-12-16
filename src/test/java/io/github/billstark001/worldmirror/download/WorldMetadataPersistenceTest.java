@@ -26,10 +26,11 @@ class WorldMetadataPersistenceTest {
     @Test
     void upgradesLegacyMetadataAndKeepsExistingIndexRows(@TempDir Path world) throws Exception {
         writeLegacy(world);
-        String original = Files.readString(world.resolve(WorldMetadata.FILE_NAME));
+        String original = Files.readString(world.resolve(MirrorFormat.METADATA_FILE));
+        ChunkDatabase.initialize(world, SOURCE);
         try (ChunkDatabase database = ChunkDatabase.open(world, SOURCE)) {
-            assertTrue(database.recordUpdates(
-                    OVERWORLD, Map.of(new net.minecraft.world.level.ChunkPos(1, 2), 75L), "replay_import"));
+            assertTrue(ChunkIndexFixtures.write(database, OVERWORLD,
+                    Map.of(new net.minecraft.world.level.ChunkPos(1, 2), 75L), "replay_import"));
         }
 
         assertTrue(LegacyWorldMetadata.hasLegacyHeader(world));
@@ -49,21 +50,23 @@ class WorldMetadataPersistenceTest {
                 upgraded.generation);
         assertEquals(WorldMetadata.Schema.CURRENT, WorldMetadata.inspectSchema(world));
         assertNull(LegacyWorldMetadata.read(world));
-        String canonical = Files.readString(world.resolve(WorldMetadata.FILE_NAME));
+        String canonical = Files.readString(world.resolve(MirrorFormat.METADATA_FILE));
         assertFalse(canonical.contains("chunkUpdateTimes"));
         assertFalse(canonical.contains("mirrorId"));
         assertFalse(canonical.contains("worldgenAssetRevision"));
 
         var index = ChunkDatabase.queryAllReadOnly(world, SOURCE, OVERWORLD);
         assertEquals(2, index.size());
-        assertTrue(index.contains(new ChunkDatabase.ChunkRecord(1, 2, 75L, "replay_import")));
-        assertTrue(index.contains(new ChunkDatabase.ChunkRecord(3, 4, 125L, "world_mirror")));
+        assertTrue(index.contains(new io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord(
+                1, 2, 75L, "replay_import", null, null, null, null, null, null, null)));
+        assertTrue(index.contains(new io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord(
+                3, 4, 125L, "world_mirror", null, null, null, null, null, null, null)));
         assertTrue(ChunkDatabase.queryAllReadOnly(world, PARENT, OVERWORLD).isEmpty());
         Path backup = onlyBackup(world);
         assertEquals(original, Files.readString(backup));
 
         WorldMetadataUpgrade.upgrade(world, MIRROR, PARENT, legacy);
-        assertEquals(canonical, Files.readString(world.resolve(WorldMetadata.FILE_NAME)));
+        assertEquals(canonical, Files.readString(world.resolve(MirrorFormat.METADATA_FILE)));
         assertEquals(2, ChunkDatabase.countAllReadOnly(world, SOURCE));
         assertEquals(backup, onlyBackup(world));
     }
@@ -71,7 +74,7 @@ class WorldMetadataPersistenceTest {
     @Test
     void failedLegacyMigrationKeepsTheOnlyCopyOfTheTimestamps(@TempDir Path world) throws Exception {
         writeLegacy(world);
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         String original = Files.readString(metadata);
         Path database = world.resolve(MirrorFormat.DATABASE_FILE);
         Files.createDirectories(database);
@@ -92,7 +95,7 @@ class WorldMetadataPersistenceTest {
     void rejectsChangedLegacyIdentityBeforeOpeningTheDatabase(@TempDir Path world) throws Exception {
         writeLegacy(world);
         var observed = LegacyWorldMetadata.read(world);
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         String changed = Files.readString(metadata).replace(SOURCE, "server:changed.example.test");
         Files.writeString(metadata, changed);
 
@@ -104,7 +107,7 @@ class WorldMetadataPersistenceTest {
 
     @Test
     void recognizesUnversionedWorldMirrorMetadataByItsSignature(@TempDir Path world) throws Exception {
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         Files.writeString(metadata, """
                 {"sourceId":"server:example.test","sourceType":"server"}
                 """);
@@ -125,7 +128,7 @@ class WorldMetadataPersistenceTest {
 
     @Test
     void distinguishesIndependentAndLinkedNearbyExports(@TempDir Path world) throws Exception {
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         Files.writeString(metadata, """
                 {"format":"worldmirror","metadataSchema":1,"mirrorKind":"nearby_export",
                  "sourceType":"nearby_export","sourceId":"snapshot:legacy-namespace","mirrorId":"existing"}
@@ -148,14 +151,14 @@ class WorldMetadataPersistenceTest {
 
     @Test
     void refusesForeignFutureAndMalformedMetadata(@TempDir Path world) throws Exception {
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         Files.writeString(metadata, """
                 {"format":"other","metadataSchema":1,"sourceId":"server:example.test","sourceType":"server"}
                 """);
         assertEquals(WorldMetadata.Schema.UNMANAGED, WorldMetadata.inspectSchema(world));
 
         Files.writeString(metadata, """
-                {"format":"worldmirror","metadataSchema":3,"sourceId":"server:example.test"}
+                {"format":"worldmirror","metadataSchema":4,"sourceId":"server:example.test"}
                 """);
         assertEquals(WorldMetadata.Schema.FUTURE, WorldMetadata.inspectSchema(world));
 
@@ -168,7 +171,7 @@ class WorldMetadataPersistenceTest {
 
     @Test
     void identifiesLegacyHeaderBeforeValidatingTimestampContents(@TempDir Path world) throws Exception {
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         String original = """
                 {"format":"worldmirror","metadataSchema":1,"sourceId":"server:example.test",
                  "sourceType":"server","chunkUpdateTimes":{"invalid-coordinate":125}}
@@ -193,7 +196,7 @@ class WorldMetadataPersistenceTest {
     }
 
     private static void writeLegacy(Path world) throws IOException {
-        Files.writeString(world.resolve(WorldMetadata.FILE_NAME), """
+        Files.writeString(world.resolve(MirrorFormat.METADATA_FILE), """
                 {
                   "format":"worldmirror", "metadataSchema":1, "modVersion":"0.5.4",
                   "mirrorId":"existing", "sourceId":"server:legacy.example.test", "sourceType":"server",

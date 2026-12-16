@@ -96,12 +96,12 @@ class DownloadExportRetryTest extends DownloadExportFixture {
                 Map.of(Level.OVERWORLD,
                         Map.of(BlockPos.ZERO, new CompoundTag(), new BlockPos(16, 0, 0), new CompoundTag())),
                 0L, OptionalLong.empty());
-        var result =
-                new ChunkExporter.ExportResult(Map.of(Level.OVERWORLD,
-                                                       Map.of(a, new ChunkExporter.WriteStamp(3L, 100L), b,
-                                                               new ChunkExporter.WriteStamp(5L, 200L))),
-                        Map.of(), Map.of(), Map.of(), true, false,
-                        new ChunkExporter.ExportTimings(0, 0, 0, 0, 0, 0, 0), 0L, false);
+        var result = new ChunkExporter.ExportResult(
+                Map.of(Level.OVERWORLD,
+                        Map.of(a, new ChunkExporter.WriteStamp(3L, 100L, true, null, null), b,
+                                new ChunkExporter.WriteStamp(5L, 200L, true, null, null))),
+                Map.of(), Map.of(), Map.of(), true, false,
+                new ChunkExporter.ExportTimings(0, 0, 0, 0, 0, 0, 0), 0L, false);
 
         var remaining = frozen.remaining(result, Map.of(Level.OVERWORLD, Map.of(a, 3L)), 100L);
 

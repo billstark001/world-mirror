@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import io.github.billstark001.worldmirror.io.AnvilReader;
@@ -56,8 +57,10 @@ class SeedConversionTest {
         var air = terrain("minecraft:air", "worldmirror:mirror_overworld");
         var captured = terrain("minecraft:stone", "worldmirror:mirror_overworld");
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(PLACEHOLDER, air, CAPTURE, captured));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
         }
 
         var steps = new java.util.ArrayList<SeedConversion.ProgressSnapshot>();
@@ -88,6 +91,7 @@ class SeedConversionTest {
         var metadata = WorldMetadata.loadIfPresent(world).orElseThrow();
         var seedChunk = generated(metadata, false);
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(GENERATED, seedChunk));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
             index.recordSeedGeneratedIfMissing("minecraft:overworld", Set.of(GENERATED));
         }
@@ -111,13 +115,15 @@ class SeedConversionTest {
         Path region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
         McaWriteSupport.writeChunks(region, Level.OVERWORLD,
                 Map.of(PLACEHOLDER, terrain("minecraft:air", "worldmirror:mirror_overworld")));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
         }
         Path database = world.resolve(SeedIndexSnapshot.DATABASE);
         String indexDigest = FileProof.sha256(database);
         String level = FileProof.sha256(world.resolve("level.dat"));
-        String metadata = FileProof.sha256(world.resolve(WorldMetadata.FILE_NAME));
+        String metadata = FileProof.sha256(world.resolve(MirrorFormat.METADATA_FILE));
         String terrain = FileProof.sha256(region);
         var request = SeedConversion.Request.set(25L, false);
 
@@ -138,7 +144,7 @@ class SeedConversionTest {
         assertThrows(CancellationException.class, () -> SeedConversion.apply(approved, verifying[0]));
         try (var ignored = WorldWriteLock.acquire(world)) {
             assertEquals(level, FileProof.sha256(world.resolve("level.dat")));
-            assertEquals(metadata, FileProof.sha256(world.resolve(WorldMetadata.FILE_NAME)));
+            assertEquals(metadata, FileProof.sha256(world.resolve(MirrorFormat.METADATA_FILE)));
             assertEquals(terrain, FileProof.sha256(region));
             assertEquals(indexDigest, FileProof.sha256(database));
             assertFalse(Files.exists(database.resolveSibling(database.getFileName() + "-wal")));
@@ -160,15 +166,17 @@ class SeedConversionTest {
             ChunkIndexStore.initialize(connection);
             assertTrue(statement.execute("PRAGMA journal_mode=WAL"));
             statement.execute("PRAGMA wal_autocheckpoint=0");
-            var capture = new ChunkIndexStore(connection, target.sourceId());
-            capture.recordUpdates("minecraft:overworld",
-                    Map.of(new ChunkIndexStore.ChunkCoordinate(1, 0), 42L), "world_mirror");
+            try (var insert = connection.prepareStatement(
+                         "INSERT INTO chunks(source,dimension,x,y,update_time,update_source) VALUES (?, 'minecraft:overworld',1,0,42,'world_mirror')")) {
+                insert.setString(1, target.sourceId());
+                insert.executeUpdate();
+            }
             Path database = world.resolve(SeedIndexSnapshot.DATABASE);
             Path wal = database.resolveSibling(database.getFileName() + "-wal");
             Path shm = database.resolveSibling(database.getFileName() + "-shm");
             assertTrue(Files.size(wal) > 32);
             var files = List.of(database, wal, shm, region, world.resolve("level.dat"),
-                    world.resolve(WorldMetadata.FILE_NAME));
+                    world.resolve(MirrorFormat.METADATA_FILE));
             var before = new java.util.ArrayList<String>();
             for (Path file : files) before.add(FileProof.sha256(file));
 
@@ -216,8 +224,10 @@ class SeedConversionTest {
         var secondRing = new ChunkPos(3, 0);
         McaWriteSupport.writeChunks(
                 region, Level.OVERWORLD, Map.of(CAPTURE, terrain("minecraft:stone", "minecraft:plains")));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
         }
         SeedConversion.apply(SeedConversion.preview(target, SeedConversion.Request.set(11, true)));
         var original = WorldMetadata.loadIfPresent(world).orElseThrow();
@@ -233,6 +243,7 @@ class SeedConversionTest {
         entityData.put("Entities", records);
         Path entities = region.getParent().resolveSibling("entities").resolve(region.getFileName());
         McaWriteSupport.writeChunks(entities, Level.OVERWORLD, Map.of(occupied, entityData));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
             index.recordSeedGeneratedIfMissing(
                     "minecraft:overworld", Set.of(GENERATED, distant, occupied, secondRing));
@@ -275,8 +286,9 @@ class SeedConversionTest {
         var valid = terrain("minecraft:stone", "minecraft:plains");
         McaWriteSupport.writeChunks(region, Level.OVERWORLD,
                 Map.of(partialPos, partial, emptyPos, empty, malformedPos, malformed, validPos, valid));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld",
+            assertTrue(ChunkIndexFixtures.write(index, "minecraft:overworld",
                     Map.of(partialPos, 42L, emptyPos, 43L, malformedPos, 44L, validPos, 45L),
                     "world_mirror"));
         }
@@ -292,6 +304,7 @@ class SeedConversionTest {
                 Map.of(partialNeighbor, generated(metadata, false), emptyNeighbor, generated(metadata, false),
                         malformedNeighbor, generated(metadata, false), validNeighbor,
                         generated(metadata, false)));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
             index.recordSeedGeneratedIfMissing("minecraft:overworld",
                     Set.of(partialNeighbor, emptyNeighbor, malformedNeighbor, validNeighbor));
@@ -331,7 +344,7 @@ class SeedConversionTest {
         assertFalse(SeedConversion.inspectTarget(world, node).seeded());
         var preview = SeedConversion.preview(world, node, SeedConversion.Request.set(31, false));
         assertEquals(node, preview.nodeId());
-        assertFalse(Files.exists(world.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(world.resolve(MirrorFormat.METADATA_FILE)));
         assertFalse(Files.exists(world.resolve("level.dat")));
         assertEquals(initial, MirrorClaim.read(world));
         assertThrows(java.io.IOException.class,
@@ -358,13 +371,15 @@ class SeedConversionTest {
         McaWriteSupport.writeChunks(
                 region, Level.OVERWORLD, Map.of(CAPTURE, terrain("minecraft:stone", "minecraft:plains")));
         String namespace = "original namespace";
+        ChunkIndexFixtures.create(world, namespace);
         try (var index = ChunkDatabase.open(world, namespace)) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
         }
         assertTrue(SeedConversionTarget.isAdoptableVoid(world));
         assertFalse(SeedConversion.inspectTarget(world, null).seeded());
         var preview = SeedConversion.preview(world, null, SeedConversion.Request.set(71, true));
-        assertFalse(Files.exists(world.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(world.resolve(MirrorFormat.METADATA_FILE)));
         assertFalse(Files.exists(world.resolve(LocalWorldIdentity.FILE_NAME)));
         assertEquals(1, preview.preview().blended());
 
@@ -399,7 +414,7 @@ class SeedConversionTest {
         assertFalse(SeedConversionTarget.isAdoptableVoid(world));
         assertThrows(java.io.IOException.class,
                 () -> SeedConversion.preview(world, null, SeedConversion.Request.set(9, false)));
-        assertFalse(Files.exists(world.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(world.resolve(MirrorFormat.METADATA_FILE)));
     }
 
     @Test
@@ -407,15 +422,17 @@ class SeedConversionTest {
         assertTrue(WorldStructureCreator.createVoidWorld(
                 world, "Ambiguous fixture", WorldSettingsSnapshot.defaults()));
         for (String source : Set.of("old namespace A", "old namespace B")) {
+            ChunkIndexFixtures.create(world, source);
             try (var index = ChunkDatabase.open(world, source)) {
-                assertTrue(index.recordUpdates("minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
+                assertTrue(ChunkIndexFixtures.write(
+                        index, "minecraft:overworld", Map.of(CAPTURE, 42L), "world_mirror"));
             }
         }
         assertTrue(SeedConversionTarget.hasOrphanVoidGenerator(world));
         assertFalse(SeedConversionTarget.isAdoptableVoid(world));
         assertThrows(java.sql.SQLException.class,
                 () -> SeedConversion.preview(world, null, SeedConversion.Request.set(9, false)));
-        assertFalse(Files.exists(world.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(world.resolve(MirrorFormat.METADATA_FILE)));
     }
 
     static MirrorTarget mirror(Path world) {
@@ -424,6 +441,7 @@ class SeedConversionTest {
         var metadata = WorldMetadata.create("mirror:seed-fixture", WorldGraph.Kind.MIRROR,
                 "local:seed-source", WorldGraph.Role.SYNC, "local:seed-source");
         metadata.markWorldgenCurrent(dataVersion, MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         return new MirrorTarget(world, metadata.nodeId, metadata.sourceId);
     }

@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.billstark001.worldmirror.download.WorldGraph;
@@ -37,7 +39,7 @@ public record LegacyWorldMetadata(int schemaVersion, String modVersion, String s
 
     /** Returns null for absent or current metadata. Invalid and foreign documents cannot be upgraded. */
     public static LegacyWorldMetadata read(Path worldFolder) throws IOException {
-        Path metadataFile = worldFolder.resolve(WorldMetadata.FILE_NAME);
+        Path metadataFile = worldFolder.resolve(MirrorFormat.METADATA_FILE);
         FileProof.Version before;
         try {
             before = FileProof.version(metadataFile);
@@ -66,7 +68,7 @@ public record LegacyWorldMetadata(int schemaVersion, String modVersion, String s
     }
 
     private static JsonSupport.Document<JsonObject> readDocument(Path worldFolder) {
-        return JsonSupport.readDocument(worldFolder.resolve(WorldMetadata.FILE_NAME), JsonObject.class);
+        return JsonSupport.readDocument(worldFolder.resolve(MirrorFormat.METADATA_FILE), JsonObject.class);
     }
 
     private static Integer legacySchema(JsonObject json) {
@@ -74,7 +76,7 @@ public record LegacyWorldMetadata(int schemaVersion, String modVersion, String s
         if (marker == null) {
             return !json.has("metadataSchema") && hasUnversionedSignature(json) ? UNVERSIONED_SCHEMA : null;
         }
-        if (!WorldMetadata.FORMAT.equals(marker))
+        if (!MirrorFormat.FORMAT.equals(marker))
             return null;
         int version = integer(json, "metadataSchema", UNVERSIONED_SCHEMA);
         return version == UNVERSIONED_SCHEMA || version == FIRST_VERSIONED_SCHEMA ? version : null;

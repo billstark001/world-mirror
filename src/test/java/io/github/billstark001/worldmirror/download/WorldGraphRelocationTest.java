@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import org.junit.jupiter.api.Test;
@@ -18,13 +19,13 @@ class WorldGraphRelocationTest extends WorldGraphFixture {
     void recoversLegacyRelocationBeforeMigratingTheSave() throws Exception {
         Path original = folder("downloaded_worlds", "pending");
         Path destination = folder("saves", "pending");
-        JsonSupport.writeDocument(original.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(original.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorId", MIRROR_UUID));
         Files.writeString(destination.resolve("entry"), "existing chunk data");
         var journal = Map.of("schema", 1, "operation", UUID.randomUUID(), "sourceId", SOURCE, "mirrorId",
                 MIRROR_UUID, "source", original.toString(), "target", destination.toString(), "entries",
-                List.of(WorldMetadata.FILE_NAME, "entry"));
+                List.of(MirrorFormat.METADATA_FILE, "entry"));
         JsonSupport.writeDocument(original.resolve(WorldRelocation.JOURNAL), journal);
         JsonSupport.writeDocument(destination.resolve(WorldRelocation.JOURNAL), journal);
         legacyConfig("pending", ModConfig.SaveLocation.DOWNLOADED);
@@ -70,7 +71,7 @@ class WorldGraphRelocationTest extends WorldGraphFixture {
         Files.writeString(destination.resolve("entry"), "existing chunk data");
         var journal = Map.of("schema", 2, "operation", UUID.randomUUID(), "sourceId", SOURCE, "nodeId",
                 MIRROR, "parentNodeId", REMOTE, "source", original.toString(), "target",
-                destination.toString(), "entries", List.of(WorldMetadata.FILE_NAME, "entry"));
+                destination.toString(), "entries", List.of(MirrorFormat.METADATA_FILE, "entry", "data"));
         JsonSupport.writeDocument(original.resolve(WorldRelocation.JOURNAL), journal);
         JsonSupport.writeDocument(destination.resolve(WorldRelocation.JOURNAL), journal);
 

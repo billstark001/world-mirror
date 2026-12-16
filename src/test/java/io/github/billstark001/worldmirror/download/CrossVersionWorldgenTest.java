@@ -49,6 +49,7 @@ class CrossVersionWorldgenTest {
         assertEquals("local:cross-version", metadata.parentNodeId);
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         assertEquals(MirrorMigrationPlan.WorldgenWork.REPAIR_VOID_GENERATOR,
                 MirrorMigrationCoordinator.inspect(world).worldgenWork());

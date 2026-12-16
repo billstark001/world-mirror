@@ -8,14 +8,41 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
+## world-mirror-format [0.2.0] — Unreleased
+
+### Added
+
+- Define metadata schema 3, SQLite schema 1, and schema-two receipts that bind mirror scope, upstream input, full previous-index rows, and terrain presence.
+- Add nullable edit revision, payload proof, completion time, and accepted-input baseline fields to chunk rows. Publish verified native results with full-row compare-and-set, including verified claim removal.
+- Add a canonical row BLOB codec and explicit rejection storage without enabling an automatic rejection policy.
+- Share versioned input-content and complete-payload digest contracts with native and standalone consumers. Keep actual old index and receipt readers in the legacy package.
+
+### Changed
+
+- Make 0.2.0 an explicit Java API boundary: expand chunk records and observations, return structured assessments, and remove timestamp-only publication, boolean skip, and forwarding migration entry points. Consumers must update and recompile.
+- Require DELETE journaling and FULL synchronous durability for writable indexes. Explicit legacy migration preserves committed WAL data while converting it into the main database.
+
+### Fixed
+
+- Reject incomplete schemas, malformed evidence combinations, stale publication expectations, and noncanonical previous-row encodings. Legacy read-only projections never run DDL or invent edit ownership.
+
+---
+
 ## [Unreleased]
 
 ### Changed
 
+- Migrate metadata schema 2 and index version 0 together to metadata schema 3 and index version 1, preserving history, source rules and legacy receipts. Keep paired backups and refuse mismatched or missing current indexes.
+- Use Format 0.2.0's full chunk records, scoped version-2 capture receipts, raw input baselines and verified compare-and-swap publication. Toolkit 0.1.3 adopts the same contract. Rebuild external JVM integrations against Format 0.2.0; old code-only constructor and naming aliases are removed.
+- Define the rejection table and player revision fields without enabling player edit tracking or persistent rejection behavior.
 - Resolve matching Xaero bridge artifacts through Gradle with pinned SHA-256 hashes instead of storing binary copies in Git; reuse the normal dependency cache in local development and CI.
 
 ### Fixed
 
+- Commit SQLite changes into the main database file with DELETE journaling and FULL synchronization; preserve committed historical WAL rows during migration and retire sidecars before replacement.
+- Bind existing manual conflict actions to a frozen preview, recheck it under the save lease, and retain candidates when publication cannot be proven.
+- Verify saved seed terrain through the flushed native storage or strict readers after close before updating its derived index. Defer incomplete writes until close and discard observations from a different integrated-server session.
+- Reseal biome, blending and lighting transforms together with their full index records; preserve later equivalent observations and clear uncertain completion times. Recover saved captures before another incoming revision can replace them, and acknowledge successful coordinates when only part of an index comparison succeeds.
 - Reject embedded Xaero bridge classes and nested bridge Mods when verifying release artifacts.
 
 ---

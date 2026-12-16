@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.download.WorldGraph.Duplicate;
 import io.github.billstark001.worldmirror.download.WorldGraph.Kind;
@@ -239,8 +240,10 @@ final class WorldGraphInventory {
                     }
                 }
                 var schema = WorldMetadata.inspectSchema(folder);
-                if (schema == WorldMetadata.Schema.CURRENT) {
-                    WorldMetadata metadata = WorldMetadata.loadIfPresent(folder).orElseThrow();
+                if (schema == WorldMetadata.Schema.CURRENT || schema == WorldMetadata.Schema.LEGACY) {
+                    WorldMetadata metadata = schema == WorldMetadata.Schema.LEGACY
+                            ? io.github.billstark001.worldmirror.legacy.LegacySchemaTwoMetadata.read(folder)
+                            : WorldMetadata.loadIfPresent(folder).orElseThrow();
                     candidates.add(new Candidate(location, folder, metadata, null));
                     pending.remove(key);
                 } else if (LegacyWorldMetadata.hasLegacyHeader(folder)) {
@@ -285,7 +288,7 @@ final class WorldGraphInventory {
                 } else if (WorldMetadata.inspectSchema(folder) == WorldMetadata.Schema.MISSING) {
                     MirrorClaim.reassign(folder, copy.id(), copy.parentId(), replacement);
                 } else {
-                    Path file = folder.resolve(WorldMetadata.FILE_NAME);
+                    Path file = folder.resolve(MirrorFormat.METADATA_FILE);
                     FileProof.Version proof = FileProof.version(file);
                     WorldMetadata metadata = WorldMetadata.loadIfPresent(folder).orElseThrow();
                     if (!metadata.nodeId.equals(copy.id())

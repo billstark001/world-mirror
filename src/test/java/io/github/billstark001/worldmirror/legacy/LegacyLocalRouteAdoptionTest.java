@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.billstark001.worldmirror.config.ModConfig;
@@ -81,12 +83,12 @@ class LegacyLocalRouteAdoptionTest extends WorldGraphFixture {
         var service = service();
         service.refresh();
         var pending = LegacyLocalRouteAdoption.pending(service.configSnapshot()).getFirst();
-        var before = Files.readAllBytes(target.resolve(WorldMetadata.FILE_NAME));
+        var before = Files.readAllBytes(target.resolve(MirrorFormat.METADATA_FILE));
 
         assertThrows(IOException.class, () -> service.adoptLegacyLocalRoute(pending, SOURCE_LOCATION, null));
         assertEquals(pending, LegacyLocalRouteAdoption.pending(service.configSnapshot()).getFirst());
         assertNull(LocalWorldIdentity.read(source));
-        assertArrayEquals(before, Files.readAllBytes(target.resolve(WorldMetadata.FILE_NAME)));
+        assertArrayEquals(before, Files.readAllBytes(target.resolve(MirrorFormat.METADATA_FILE)));
         service.discardLegacyLocalRoute(pending);
         service.refresh();
         assertTrue(LegacyLocalRouteAdoption.pending(service.configSnapshot()).isEmpty());
@@ -150,8 +152,8 @@ class LegacyLocalRouteAdoptionTest extends WorldGraphFixture {
 
     private Path oldMirror(String name, String source) throws IOException {
         Path path = folder("downloaded_worlds", name);
-        JsonSupport.writeDocument(path.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", source, "sourceType",
+        JsonSupport.writeDocument(path.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", source, "sourceType",
                         "local", "mirrorId", MIRROR_UUID, "mirrorKind", "synchronized"));
         return path;
     }

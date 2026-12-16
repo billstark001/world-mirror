@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import com.google.common.io.ByteStreams;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import io.github.billstark001.worldmirror.io.AnvilReader;
@@ -33,7 +35,7 @@ import java.util.zip.ZipFile;
 /** Reads the terrain and native generator saved by the original offline seed conversion. */
 public record LegacySeedConversionBackup(Path archive, Path root) {
     private static final Path LEVEL = Path.of("level.dat");
-    private static final Path METADATA = Path.of(WorldMetadata.FILE_NAME);
+    private static final Path METADATA = Path.of(MirrorFormat.METADATA_FILE);
     private static final Path PACK = Path.of("datapacks", MirrorWorldgenAssets.PACK_DIRECTORY);
     private static final Path BIOMES = PACK.resolve("data/worldmirror/worldgen/biome");
     private static final Set<Path> PACK_FILES = Set.of(PACK.resolve("pack.mcmeta"),

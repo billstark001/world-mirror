@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import net.minecraft.SharedConstants;
@@ -125,6 +126,7 @@ class WorldWriteLockTest {
                 WorldGraph.Role.SYNC, "local:settings");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         byte[] original = Files.readAllBytes(world.resolve("level.dat"));
         WorldSettingsSnapshot changed = new WorldSettingsSnapshot(12_345, 12_345, false, false, 2);

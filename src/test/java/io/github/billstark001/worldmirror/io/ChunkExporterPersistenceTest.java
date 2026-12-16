@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.conflict.ConflictManager;
 import io.github.billstark001.worldmirror.conflict.IgnoreResolver;
 import io.github.billstark001.worldmirror.conflict.ManualResolver;
@@ -46,6 +48,7 @@ class ChunkExporterPersistenceTest {
         Files.createFile(region);
         CompoundTag incoming = new CompoundTag();
         incoming.putString("marker", "captured");
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, incoming), Map.of(), Map.of(),
                     new OverwriteResolver(), db, -1L, ExportProgress.NONE);
@@ -58,6 +61,7 @@ class ChunkExporterPersistenceTest {
     @Test
     void progressObserverFailureCannotAbortNativePersistence(@TempDir Path world) throws Exception {
         ChunkPos pos = new ChunkPos(0, 0);
+        ChunkIndexFixtures.create(world, "server:observer");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:observer")) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, new CompoundTag()), Map.of(),
                     Map.of(), new OverwriteResolver(), db, -1L,
@@ -87,6 +91,7 @@ class ChunkExporterPersistenceTest {
         entity.putIntArray("UUID", net.minecraft.core.UUIDUtil.uuidToIntArray(uuid));
         var update = new EntityTracker.ChunkUpdate(1L, EntityTracker.Observation.PARTIAL,
                 Map.of(uuid, new EntityTracker.EntityRecord(uuid, Set.of(uuid), entity)), Set.of());
+        ChunkIndexFixtures.create(world, "server:partial");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:partial")) {
             for (int revision = 1; revision <= 2; revision++) {
                 CompoundTag chunk = new CompoundTag();
@@ -100,8 +105,8 @@ class ChunkExporterPersistenceTest {
                 assertTrue(result.chunkWritesSuccessful());
                 assertFalse(result.entityWritesSuccessful());
                 assertEquals(1, result.totalWritten());
-                assertTrue(db.recordUpdates(
-                        "minecraft:overworld", Map.of(pos, revision * 100L), "world_mirror"));
+                assertTrue(ChunkIndexFixtures.write(
+                        db, "minecraft:overworld", Map.of(pos, revision * 100L), "world_mirror"));
                 assertArrayEquals(corrupt, Files.readAllBytes(entityFile));
             }
             Path region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
@@ -109,13 +114,15 @@ class ChunkExporterPersistenceTest {
                          region, region.getParent(), false)) {
                 assertEquals(2, McaWriteSupport.readChunk(reader, pos).getIntOr("marker", 0));
             }
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", pos, "world_mirror", 200L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", pos, "world_mirror", 200L));
         }
     }
 
     @Test
     void regionFileNamesAlwaysUseAsciiCoordinates(@TempDir Path world) throws Exception {
         Locale previous = Locale.getDefault();
+        ChunkIndexFixtures.create(world, "server:locale");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:locale")) {
             Locale.setDefault(Locale.forLanguageTag("ar-EG"));
             ChunkPos pos = new ChunkPos(33, -1);
@@ -143,8 +150,10 @@ class ChunkExporterPersistenceTest {
     @Test
     void aDatabaseRowCannotSettleACaptureWhoseRegionFileIsMissing(@TempDir Path world) throws Exception {
         ChunkPos pos = new ChunkPos(0, 0);
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(pos, 200L), "world_mirror"));
+            assertTrue(
+                    ChunkIndexFixtures.write(db, "minecraft:overworld", Map.of(pos, 200L), "world_mirror"));
             var result = ChunkExporter.exportChunks(world, snapshot(pos, new CompoundTag()), Map.of(),
                     Map.of(), new OverwriteResolver(), db, -1L,
                     io.github.billstark001.worldmirror.io.ExportProgress.NONE);
@@ -161,8 +170,10 @@ class ChunkExporterPersistenceTest {
                     io.github.billstark001.worldmirror.io.ExportProgress.NONE);
             assertTrue(repaired.chunkWritesSuccessful());
             assertEquals(1, repaired.totalWritten());
-            assertTrue(db.recordUpdates("minecraft:overworld", Map.of(pos, 100L), "world_mirror"));
-            assertFalse(db.shouldSkipUpdate("minecraft:overworld", pos, "world_mirror", 150L));
+            assertTrue(
+                    ChunkIndexFixtures.write(db, "minecraft:overworld", Map.of(pos, 100L), "world_mirror"));
+            assertFalse(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", pos, "world_mirror", 150L));
             assertTrue(Files.isRegularFile(
                     WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca")));
         }
@@ -191,6 +202,7 @@ class ChunkExporterPersistenceTest {
         item.putString("id", "minecraft:diamond");
         items.add(item);
         inventory.put("Items", items);
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, incoming), Map.of(),
                     Map.of(Level.OVERWORLD, Map.of(new BlockPos(1, 64, 2), inventory)), new ManualResolver(),
@@ -217,6 +229,7 @@ class ChunkExporterPersistenceTest {
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(pos, new CompoundTag()));
         byte[] original = Files.readAllBytes(region);
         Files.writeString(world.resolve("conflict_chunks"), "blocked conflict root");
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, new CompoundTag()), Map.of(),
                     Map.of(), new ManualResolver(), db, -1L,
@@ -245,6 +258,7 @@ class ChunkExporterPersistenceTest {
         McaWriteSupport.writeChunks(region, Level.OVERWORLD, Map.of(pos, old));
         var snapshot = ChunkListener.snapshotOf(Map.of(Level.OVERWORLD,
                 Map.of(pos, new ChunkListener.CapturedChunk(new CompoundTag(), 100L, 1L, true))));
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             var result =
                     ChunkExporter.exportChunks(world, snapshot, Map.of(), Map.of(), new OverwriteResolver(),
@@ -267,6 +281,7 @@ class ChunkExporterPersistenceTest {
         byte[] bytes = Files.readAllBytes(region);
         CompoundTag oversized = new CompoundTag();
         oversized.putString("text", "x".repeat(70_000));
+        ChunkIndexFixtures.create(world, "server:test");
         try (ChunkDatabase db = ChunkDatabase.open(world, "server:test")) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, oversized), Map.of(), Map.of(),
                     new OverwriteResolver(), db, -1L,
@@ -279,6 +294,10 @@ class ChunkExporterPersistenceTest {
     }
 
     private static ChunkListener.DirtySnapshot snapshot(ChunkPos pos, CompoundTag nbt) {
+        if (!nbt.contains("xPos"))
+            nbt.putInt("xPos", pos.getRegionX() * 32 + pos.getRegionLocalX());
+        if (!nbt.contains("zPos"))
+            nbt.putInt("zPos", pos.getRegionZ() * 32 + pos.getRegionLocalZ());
         return ChunkListener.snapshotOf(
                 Map.of(Level.OVERWORLD, Map.of(pos, new ChunkListener.CapturedChunk(nbt, 100L, 1L, false))));
     }
@@ -288,6 +307,7 @@ class ChunkExporterPersistenceTest {
             throws Exception {
         var metadata = WorldMetadata.create("mirror:retained-seed", WorldGraph.Kind.MIRROR,
                 "remote:retained-seed", WorldGraph.Role.SYNC, "server:retained-seed");
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         var pos = new ChunkPos(0, 0);
         var region = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
@@ -297,6 +317,7 @@ class ChunkExporterPersistenceTest {
         var incoming = new CompoundTag();
         incoming.putString("marker", "captured");
         var capture = snapshot(pos, incoming);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         try (var db = ChunkDatabase.open(world, metadata.sourceId)) {
             String dimension = "minecraft:overworld";
             db.recordSeedGeneratedIfMissing(dimension, Set.of(pos));
@@ -324,6 +345,7 @@ class ChunkExporterPersistenceTest {
     void replacesOnlySeedTerrainWithoutEntitiesOrPoiInTheSameRegion(@TempDir Path world) throws Exception {
         var metadata = WorldMetadata.create("mirror:auxiliary", WorldGraph.Kind.MIRROR, "remote:auxiliary",
                 WorldGraph.Role.SYNC, "server:auxiliary");
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         var empty = new ChunkPos(4, 0);
         var occupied = new ChunkPos(5, 0);
@@ -348,8 +370,11 @@ class ChunkExporterPersistenceTest {
         for (ChunkPos pos : Set.of(empty, occupied, poi, malformedPoi)) {
             var nbt = new CompoundTag();
             nbt.putString("marker", "captured");
+            nbt.putInt("xPos", pos.getRegionX() * 32 + pos.getRegionLocalX());
+            nbt.putInt("zPos", pos.getRegionZ() * 32 + pos.getRegionLocalZ());
             writes.put(pos, new ChunkListener.CapturedChunk(nbt, 100L, 1L, false));
         }
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         try (var db = ChunkDatabase.open(world, metadata.sourceId)) {
             db.recordSeedGeneratedIfMissing("minecraft:overworld", writes.keySet());
             var capture = ChunkListener.snapshotOf(Map.of(Level.OVERWORLD, writes));
@@ -393,7 +418,7 @@ class ChunkExporterPersistenceTest {
         marker.putBoolean(SeedTerrainDigest.SEED_EDITED, false);
         var attachments = new CompoundTag();
         attachments.put(SeedTerrainDigest.ATTACHMENT, marker);
-        original.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        original.put(MirrorFormat.ATTACHMENTS, attachments);
         return original;
     }
 
@@ -404,6 +429,7 @@ class ChunkExporterPersistenceTest {
                 "remote:blend-recapture", WorldGraph.Role.SYNC, "server:blend-recapture");
         metadata.markSeededGeneration(
                 SharedConstants.getCurrentVersion().dataVersion().version(), "a".repeat(64), epoch, true);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         var pos = new ChunkPos(5, 5);
         var initial = new CompoundTag();
@@ -419,6 +445,7 @@ class ChunkExporterPersistenceTest {
 
         var incoming = blendTerrain("minecraft:stone");
         incoming.putString("marker", "recaptured");
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         try (var db = ChunkDatabase.open(world, metadata.sourceId)) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, incoming), Map.of(), Map.of(),
                     new OverwriteResolver(), db, -1L, ExportProgress.NONE);
@@ -437,8 +464,10 @@ class ChunkExporterPersistenceTest {
                 "remote:blend-empty", WorldGraph.Role.SYNC, "server:blend-empty");
         metadata.markSeededGeneration(
                 SharedConstants.getCurrentVersion().dataVersion().version(), "a".repeat(64), epoch, true);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         var pos = new ChunkPos(5, 5);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         try (var db = ChunkDatabase.open(world, metadata.sourceId)) {
             var result = ChunkExporter.exportChunks(world, snapshot(pos, blendTerrain("minecraft:air")),
                     Map.of(), Map.of(), new OverwriteResolver(), db, -1L, ExportProgress.NONE);

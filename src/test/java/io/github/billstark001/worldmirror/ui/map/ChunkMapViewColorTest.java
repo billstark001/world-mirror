@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
@@ -13,9 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChunkMapViewColorTest {
     @Test
     void denseSavedFillsBatchEqualColorsWithoutDrawingOutsideTheViewport() {
-        var records = new ArrayList<ChunkDatabase.ChunkRecord>();
-        for (int x = -10; x <= 10; x++)
-            records.add(new ChunkDatabase.ChunkRecord(x, 0, 100L, "world_mirror"));
+        var records = new ArrayList<ChunkRecord>();
+        for (int x = -10; x <= 10; x++) records.add(ChunkIndexFixtures.row(x, 0, 100L, "world_mirror"));
         var snapshot = new ChunkStatusSnapshot(records, java.util.Set.of());
         var projection = new ChunkMapProjection();
         var viewport = new ChunkMapView.BuiltInViewport(100, 100, 0, 0, 8, true);
@@ -38,9 +39,9 @@ class ChunkMapViewColorTest {
 
     @Test
     void transparentMapsKeepSavedLiveAndConflictCompositingOrder() {
-        var saved = new ChunkStatusSnapshot(
-                java.util.List.of(new ChunkDatabase.ChunkRecord(0, 0, 100, "world_mirror")),
-                java.util.Set.of(new net.minecraft.world.level.ChunkPos(0, 0)));
+        var saved =
+                new ChunkStatusSnapshot(java.util.List.of(ChunkIndexFixtures.row(0, 0, 100, "world_mirror")),
+                        java.util.Set.of(new net.minecraft.world.level.ChunkPos(0, 0)));
         var live = new LiveChunkStatusSnapshot(
                 java.util.Map.of(0L,
                         new LiveChunkStatusSnapshot.Record(
@@ -77,9 +78,9 @@ class ChunkMapViewColorTest {
         long now = 40L * 24 * 60 * 60 * 1_000;
         for (long age : new long[] {0L, 60L * 60 * 1_000, 35L * 24 * 60 * 60 * 1_000}) {
             int worldMirror =
-                    ChunkMapStyle.saved(new ChunkDatabase.ChunkRecord(1, 2, now - age, "world_mirror"), now);
+                    ChunkMapStyle.saved(ChunkIndexFixtures.row(1, 2, now - age, "world_mirror"), now);
             int replayImport =
-                    ChunkMapStyle.saved(new ChunkDatabase.ChunkRecord(1, 2, now - age, "replay_import"), now);
+                    ChunkMapStyle.saved(ChunkIndexFixtures.row(1, 2, now - age, "replay_import"), now);
             assertEquals(worldMirror, replayImport);
             assertNotEquals(0xFFFF9000, replayImport);
         }

@@ -2,7 +2,11 @@ package io.github.billstark001.worldmirror.download;
 
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkCoordinate;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
+import io.github.billstark001.worldmirror.format.ChunkUpdate;
+import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy.Reason;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -10,6 +14,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Uses real SQLite writes with injected JDBC failures after a batch has run. */
 class ChunkIndexTransactionTest {
     @Test
-    void openingAnOldIndexRegistersBothSourcesOnDiskAndPreservesConfiguredRules() throws Exception {
+    void initializationRestoresMissingSourceRegistrationsAndPreservesConfiguredRules() throws Exception {
         try (Connection connection = open(); var sql = connection.createStatement()) {
             var index = new ChunkIndexStore(connection, "server:test");
             sql.executeUpdate(
@@ -55,19 +62,19 @@ class ChunkIndexTransactionTest {
         var capture = new ChunkCoordinate(3, 4);
         try (Connection connection = open()) {
             var index = new ChunkIndexStore(connection, "server:test");
-            index.recordUpdates(dimension, Map.of(capture, 10L), "world_mirror");
+            writeRows(index, dimension, Map.of(capture, 10L), "world_mirror");
             index.recordSeedGeneratedIfMissing(dimension, java.util.Set.of(generated, capture));
-            index.recordUpdates(dimension, Map.of(capture, 0L), seed);
+            index.recordSeedGeneratedIfMissing(dimension, java.util.Set.of(capture));
             assertThrows(IllegalArgumentException.class,
-                    () -> index.recordUpdates(dimension, Map.of(generated, 1L), seed));
-            assertThrows(IllegalArgumentException.class,
-                    ()
-                            -> index.recordUpdates(
-                                    dimension, Map.of(generated, 0L), seed, java.util.Set.of(generated)));
-            assertFalse(index.shouldSkipUpdate(dimension, 1, 2, ChunkIndexStore.REPLAY_IMPORT, 1L));
+                    () -> writeRows(index, dimension, Map.of(generated, 1L), seed));
+            assertEquals(Reason.ELIGIBLE,
+                    index.assessUpdate(new ChunkUpdate(dimension, generated, 1L,
+                                               ChunkIndexStore.REPLAY_IMPORT, null, null))
+                            .reason());
             assertEquals(2, index.countAll());
             assertEquals(1, index.countVisible());
-            assertEquals(List.of(new ChunkIndexStore.ChunkRecord(3, 4, 10L, "world_mirror")),
+            assertEquals(List.of(new ChunkRecord(
+                                 3, 4, 10L, "world_mirror", null, null, null, null, null, null, null)),
                     index.queryVisible(dimension));
 
             index.removeSeedGenerated(dimension, java.util.Set.of(generated, capture));
@@ -83,15 +90,16 @@ class ChunkIndexTransactionTest {
             String dimension = "minecraft:overworld";
             var index = new ChunkIndexStore(connection, "server:test");
             var corner = new ChunkCoordinate(-32, 32);
-            index.recordUpdates(dimension,
+            writeRows(index, dimension,
                     Map.of(corner, 100L, new ChunkCoordinate(-33, 32), 200L, new ChunkCoordinate(-32, 64),
                             300L),
                     "world_mirror");
-            index.recordUpdates("minecraft:the_nether", Map.of(corner, 400L), "world_mirror");
-            new ChunkIndexStore(connection, "server:other")
-                    .recordUpdates(dimension, Map.of(corner, 500L), "world_mirror");
+            writeRows(index, "minecraft:the_nether", Map.of(corner, 400L), "world_mirror");
+            writeRows(new ChunkIndexStore(connection, "server:other"), dimension, Map.of(corner, 500L),
+                    "world_mirror");
 
-            assertEquals(List.of(new ChunkIndexStore.ChunkRecord(-32, 32, 100L, "world_mirror")),
+            assertEquals(List.of(new ChunkRecord(
+                                 -32, 32, 100L, "world_mirror", null, null, null, null, null, null, null)),
                     index.queryRegion(dimension, -1, 1));
         }
     }
@@ -101,7 +109,7 @@ class ChunkIndexTransactionTest {
         try (Connection connection = open()) {
             AtomicBoolean failOnce = new AtomicBoolean(true);
             Connection wrapper = intercept(connection, (method, args) -> {
-                if (method.equals("executeBatch") && failOnce.getAndSet(false)) {
+                if (method.equals("executeUpdate") && failOnce.getAndSet(false)) {
                     throw new IllegalStateException("driver failure after write");
                 }
             });
@@ -120,7 +128,7 @@ class ChunkIndexTransactionTest {
     void retainsTheOriginalFailureWhenRestoringAutoCommitAlsoFails() throws Exception {
         try (Connection connection = open()) {
             Connection wrapper = intercept(connection, (method, args) -> {
-                if (method.equals("executeBatch"))
+                if (method.equals("executeUpdate"))
                     throw new SQLException("write failed");
                 if (method.equals("setAutoCommit") && Boolean.TRUE.equals(args[0])) {
                     throw new SQLException("reset failed");
@@ -141,7 +149,7 @@ class ChunkIndexTransactionTest {
         try (Connection connection = open()) {
             AtomicBoolean attemptedRestore = new AtomicBoolean();
             Connection wrapper = intercept(connection, (method, args) -> {
-                if (method.equals("executeBatch"))
+                if (method.equals("executeUpdate"))
                     throw new SQLException("write failed");
                 if (method.equals("rollback"))
                     throw new SQLException("rollback failed");
@@ -159,16 +167,34 @@ class ChunkIndexTransactionTest {
         }
     }
 
-    private static Connection open() throws Exception {
+    @TempDir Path directory;
+    private Connection open() throws Exception {
         ChunkDatabase.configureSqliteNativeDirectory();
         Class.forName("org.sqlite.JDBC");
-        Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+        Connection connection = DriverManager.getConnection(
+                "jdbc:sqlite:" + directory.resolve(UUID.randomUUID() + ".sqlite"));
         ChunkIndexStore.initialize(connection);
         return connection;
     }
 
     private static void write(ChunkIndexStore store) throws SQLException {
-        store.recordUpdates("minecraft:overworld", Map.of(new ChunkCoordinate(1, 2), 100L), "world_mirror");
+        writeRows(store, "minecraft:overworld", Map.of(new ChunkCoordinate(1, 2), 100L), "world_mirror");
+    }
+
+    private static void writeRows(ChunkIndexStore store, String dimension, Map<ChunkCoordinate, Long> times,
+            String source) throws SQLException {
+        var expected = new HashMap<ChunkCoordinate, ChunkRecord>();
+        var saved = new HashMap<ChunkCoordinate, ChunkRecord>();
+        for (var entry : times.entrySet()) {
+            var pos = entry.getKey();
+            var previous = store.queryChunk(dimension, pos.x(), pos.z());
+            if (previous != null)
+                expected.put(pos, previous);
+            saved.put(pos,
+                    new ChunkRecord(pos.x(), pos.z(), entry.getValue(), source, null, null, null, null, null,
+                            null, null));
+        }
+        assertTrue(store.publishVerified(dimension, expected, saved).isEmpty());
     }
 
     @FunctionalInterface
@@ -210,14 +236,23 @@ class ChunkIndexTransactionTest {
         try (Connection connection = open()) {
             ChunkIndexStore store = new ChunkIndexStore(connection, "server:test");
             var pos = new ChunkCoordinate(0, 0);
-            store.recordUpdates("minecraft:overworld", Map.of(pos, 100L), "player");
-            assertTrue(store.shouldSkipUpdate("minecraft:overworld", 0, 0, "world_mirror", 200L));
+            try (var sql = connection.createStatement()) {
+                sql.execute("INSERT INTO chunks(source,dimension,x,y,update_time,update_source) "
+                        + "VALUES ('server:test','minecraft:overworld',0,0,100,'player')");
+            }
+            assertEquals(Reason.BASE_UNKNOWN,
+                    store.assessUpdate(new ChunkUpdate(
+                                               "minecraft:overworld", pos, 200L, "world_mirror", null, null))
+                            .reason());
             try (var sql = connection.createStatement()) {
                 sql.execute("DROP TABLE update_sources");
             }
             assertThrows(SQLException.class,
-                    () -> store.shouldSkipUpdate("minecraft:overworld", 0, 0, "world_mirror", 200L));
-            store.removeUnreadableUpdates("minecraft:overworld", java.util.Set.of(pos));
+                    ()
+                            -> store.assessUpdate(new ChunkUpdate(
+                                    "minecraft:overworld", pos, 200L, "world_mirror", null, null)));
+            assertThrows(SQLException.class,
+                    () -> store.removeUnreadableUpdates("minecraft:overworld", java.util.Set.of(pos)));
             assertEquals("player", store.queryAll("minecraft:overworld").getFirst().updateSource());
         }
     }

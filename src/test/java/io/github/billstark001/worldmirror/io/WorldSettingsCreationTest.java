@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import net.minecraft.SharedConstants;
@@ -75,6 +76,7 @@ class WorldSettingsCreationTest {
                 WorldGraph.Role.SYNC, "local:settings");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         WorldSettingsSnapshot changed = new WorldSettingsSnapshot(22_222L, 9_999L, true, false, 2);
 

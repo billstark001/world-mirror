@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -45,7 +47,7 @@ class SeedChunkProvenanceTest {
         var attachments = new CompoundTag();
         attachments.put(SeedTerrainDigest.ATTACHMENT, payload);
         attachments.putString("fixture:other", "preserved");
-        chunk.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        chunk.put(MirrorFormat.ATTACHMENTS, attachments);
         chunk.put(SeedTerrainDigest.BLENDING_DATA, new CompoundTag());
         assertEquals(entry, SeedChunkProvenance.read(chunk));
         payload.putBoolean(SeedTerrainDigest.SEED_EDITED, true);
@@ -59,7 +61,7 @@ class SeedChunkProvenanceTest {
         assertTrue(chunk.contains(SeedTerrainDigest.BLENDING_DATA));
 
         attachments.putString(SeedTerrainDigest.BLENDING_ATTACHMENT, EPOCH.toString());
-        attachments.put(SeedTerrainDigest.CAPTURE_RECEIPT, new CompoundTag());
+        attachments.put(CaptureReceipt.ATTACHMENT, new CompoundTag());
         SeedChunkProvenance.strip(chunk);
         assertFalse(chunk.contains(SeedTerrainDigest.BLENDING_DATA));
         assertEquals("preserved", attachments.getStringOr("fixture:other", ""));

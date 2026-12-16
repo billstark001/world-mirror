@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.AnvilReader;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
 import io.github.billstark001.worldmirror.io.SeedChunkProvenance;
@@ -89,9 +91,10 @@ class SeedConversionLightingTest {
         var interior = new ChunkPos(5, 3);
         var receipt = lit.copy();
         addReceipt(receipt, target.nodeId(), 42L);
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates(
-                    "minecraft:overworld", Map.of(protectedNeighbor, 41L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(protectedNeighbor, 41L), "world_mirror"));
         }
         litPositions.put(pending, proto);
         litPositions.put(protectedNeighbor, receipt);
@@ -121,8 +124,10 @@ class SeedConversionLightingTest {
 
         assertThrows(java.io.IOException.class, () -> SeedConversion.preview(target, change));
         assertEquals(chunk, AnvilReader.readChunk(region, edge));
+        ChunkIndexFixtures.create(world, target.sourceId());
         try (var index = ChunkDatabase.open(world, target.sourceId())) {
-            assertTrue(index.recordUpdates("minecraft:overworld", Map.of(edge, 42L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    index, "minecraft:overworld", Map.of(edge, 42L), "world_mirror"));
         }
         SeedConversion.apply(SeedConversion.preview(target, change));
         assertFalse(AnvilReader.readChunk(region, edge).contains(SeedTerrainDigest.BLENDING_DATA));
@@ -153,12 +158,14 @@ class SeedConversionLightingTest {
 
     private static void addReceipt(CompoundTag chunk, String node, long time) {
         var receipt = new CompoundTag();
-        receipt.putString(SeedTerrainDigest.CAPTURE_NODE, node);
-        receipt.putLong(SeedTerrainDigest.CAPTURE_TIME, time);
-        receipt.putString(SeedTerrainDigest.CAPTURE_SOURCE, "world_mirror");
-        receipt.putString(SeedTerrainDigest.CAPTURE_DIGEST, SeedChunkProvenance.captureDigest(chunk));
-        var attachments = chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS);
-        attachments.put(SeedTerrainDigest.CAPTURE_RECEIPT, receipt);
-        chunk.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        receipt.putString("node", node);
+        receipt.putLong("time", time);
+        receipt.putString("source", "world_mirror");
+        receipt.putString("digest",
+                io.github.billstark001.worldmirror.legacy.LegacyCaptureReceipt.payloadDigest(
+                        io.github.billstark001.worldmirror.io.ChunkNbtFields.read(chunk)));
+        var attachments = chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS);
+        attachments.put(CaptureReceipt.ATTACHMENT, receipt);
+        chunk.put(MirrorFormat.ATTACHMENTS, attachments);
     }
 }

@@ -122,7 +122,7 @@ tasks.named("ideaSyncTask").configure {
 
 dependencies {
     add(bridgeArtifact.name, bridgeCoordinate)
-    implementation include("io.github.billstark001.worldmirror:world-mirror-format:0.1.4")
+    implementation include("io.github.billstark001.worldmirror:world-mirror-format:0.2.0")
     compileOnly "com.google.code.gson:gson:${rootProject.gson_version}"
     minecraft "com.mojang:minecraft:${target.minecraft}"
 

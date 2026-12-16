@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
@@ -82,7 +83,7 @@ class SeedTerrainBiomesTest {
         palette.set(0, StringTag.valueOf("minecraft:air"));
         var attachments = new CompoundTag();
         attachments.putString(SeedTerrainDigest.BLENDING_ATTACHMENT, "other generation");
-        chunk.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        chunk.put(MirrorFormat.ATTACHMENTS, attachments);
         assertFalse(SeedTerrainBiomes.isOwnedVoid(chunk, Level.OVERWORLD));
     }
 

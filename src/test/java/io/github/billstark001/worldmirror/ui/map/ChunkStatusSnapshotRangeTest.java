@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
@@ -26,8 +28,8 @@ class ChunkStatusSnapshotRangeTest {
 
     @Test
     void sparseWorldScaleViewportVisitsOnlyIndexedRegions() {
-        ChunkDatabase.ChunkRecord west = new ChunkDatabase.ChunkRecord(-1_500_000, 0, 1L, "world_mirror");
-        ChunkDatabase.ChunkRecord east = new ChunkDatabase.ChunkRecord(1_500_000, 0, 2L, "world_mirror");
+        ChunkRecord west = ChunkIndexFixtures.row(-1_500_000, 0, 1L, "world_mirror");
+        ChunkRecord east = ChunkIndexFixtures.row(1_500_000, 0, 2L, "world_mirror");
         ChunkStatusSnapshot snapshot =
                 new ChunkStatusSnapshot(List.of(west, east), List.of(new ChunkPos(1_500_000, 0)));
 
@@ -61,7 +63,7 @@ class ChunkStatusSnapshotRangeTest {
 
     @Test
     void queryResultsCannotInvalidateTheImmutableSnapshot() {
-        var record = new ChunkDatabase.ChunkRecord(1, 2, 3L, "world_mirror");
+        var record = ChunkIndexFixtures.row(1, 2, 3L, "world_mirror");
         var snapshot = new ChunkStatusSnapshot(List.of(record), List.of());
         var buckets = snapshot.index().query(new ChunkBucketLayout(new ChunkBounds(0, 3, 0, 3), 1));
         assertThrows(UnsupportedOperationException.class, buckets::clear);
@@ -70,8 +72,8 @@ class ChunkStatusSnapshotRangeTest {
 
     @Test
     void coordinateLookupAndRegionIterationAgreeWhenInputContainsDuplicates() {
-        var previous = new ChunkDatabase.ChunkRecord(1, 2, 3L, "world_mirror");
-        var replacement = new ChunkDatabase.ChunkRecord(1, 2, 4L, "external");
+        var previous = ChunkIndexFixtures.row(1, 2, 3L, "world_mirror");
+        var replacement = ChunkIndexFixtures.row(1, 2, 4L, "external");
         var snapshot = new ChunkStatusSnapshot(
                 List.of(previous, replacement), List.of(new ChunkPos(1, 2), new ChunkPos(1, 2)));
         var buckets = snapshot.index().query(new ChunkBucketLayout(new ChunkBounds(0, 3, 0, 3), 1));

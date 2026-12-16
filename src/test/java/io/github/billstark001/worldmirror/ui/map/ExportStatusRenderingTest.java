@@ -1,7 +1,8 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.config.ModConfig.WorldChunkOverlayColorMode;
-import io.github.billstark001.worldmirror.download.ChunkDatabase.ChunkRecord;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.ExportStatus;
 import io.github.billstark001.worldmirror.ui.ExportStatusText;
 import net.minecraft.network.chat.Component;
@@ -238,7 +239,7 @@ class ExportStatusRenderingTest {
     }
 
     private static ChunkStatusSnapshot saved(boolean conflict) {
-        return new ChunkStatusSnapshot(List.of(new ChunkRecord(0, 0, 100, "world_mirror")),
+        return new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 100, "world_mirror")),
                 conflict ? Set.of(new ChunkPos(0, 0)) : Set.of());
     }
 

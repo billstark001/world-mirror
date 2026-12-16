@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import net.minecraft.SharedConstants;
@@ -28,6 +29,7 @@ public final class CrossVersionWorldgenFixture {
                 "local:cross-version", WorldGraph.Role.SYNC, "local:cross-version");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         if (!metadata.save(world))
             throw new IllegalStateException("Fixture metadata failed");
         Files.writeString(output.resolve("fixture-root.txt"), world.toAbsolutePath().toString());

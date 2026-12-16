@@ -62,7 +62,7 @@ One source can have several mirror saves. Downloads use the configured default m
 
 Open **World Mirror Routes** from the title screen or the in-game settings. Select a mirror to change its storage folder, choose or remove its upstream, or delete it. **World Seed** lets you preview applying or removing a seed while the mirror is closed. A seed generates terrain where no saved chunks exist. When removing it, you can keep the generated chunks or remove those World Mirror can verify are unchanged. Experimental Overworld blending can smooth joins where new terrain meets captured chunks.
 
-On upgrade, World Mirror scans both save folders, backs up older mirror metadata, and carries the existing chunk history forward. If a save is open elsewhere, close it and return to the world list to retry. Use a Toolkit version that supports mirror metadata schema 2 when importing ReplayMod chunks.
+On upgrade, World Mirror scans both save folders, backs up older mirror metadata, and carries the existing chunk history forward. If a save is open elsewhere, close it and return to the world list to retry. Use a Toolkit version that supports mirror metadata schema 3 when importing ReplayMod chunks.
 
 When opening or downloading to a mirror, recognized obsolete generators require a confirmed backup and repair, including when the metadata already says it is current. Unknown or unreadable generator edits are preserved for manual review. Minecraft's data-pack safe mode does not convert old inline generators.
 
@@ -118,3 +118,5 @@ Use the bridge's matching Fabric file from release 0.2.1 or newer for every Mine
 ## Reporting a performance problem
 
 Open Global Settings, enable **Performance Diagnostic Logging**, reproduce the problem for at least 30 seconds, then attach `latest.log` and `config/worldmirror.json` to the report. Disable the option afterward. Download startup records the complete global and current-world configuration in `[perf]` lines, followed by the periodic performance telemetry; these lines are not needed during normal play.
+
+Current storage uses metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to migrate metadata and the index together; keep the paired backup when downgrading. SQLite commits use the main database file (DELETE journal mode, FULL synchronization). Use Toolkit 0.1.3 or newer. This release migrates formats and hardens existing save and approval paths; player edit tracking and persistent rejection behavior are not enabled. See [the persistence contract](DATABASE.md).

@@ -87,13 +87,13 @@ class DownloadExportSessionTest extends DownloadExportFixture {
                         previous.settings().worldSettings(), false));
         var unchanged = new ChunkPos(0, 0);
         var changed = new ChunkPos(1, 0);
-        ChunkListener.addChunkNbt(Level.OVERWORLD, unchanged, new CompoundTag());
-        ChunkListener.addChunkNbt(Level.OVERWORLD, changed, new CompoundTag());
+        ChunkListener.addChunkNbt(Level.OVERWORLD, unchanged, terrain(unchanged));
+        ChunkListener.addChunkNbt(Level.OVERWORLD, changed, terrain(changed));
         try {
             var work = new ExportWork.Frozen(new ExportWork.Context(ExportWork.Trigger.STOP, false, previous),
                     ChunkListener.snapshotDirtyState(), Map.of(), Map.of(), 0L, OptionalLong.empty());
             coordinator.submit(jobs.apply(work), 0);
-            var newer = new CompoundTag();
+            var newer = terrain(changed);
             newer.putString("fixture", "new revision");
             ChunkListener.addChunkNbt(Level.OVERWORLD, changed, newer);
             executor.submit(() -> {}).get(15, TimeUnit.SECONDS);
@@ -117,8 +117,8 @@ class DownloadExportSessionTest extends DownloadExportFixture {
                 DownloadExportCoordinator.createExportExecutor(),
                 work -> { throw new IllegalStateException("No target configured"); });
         ChunkPos settling = new ChunkPos(0, 0), ready = new ChunkPos(1, 0);
-        ChunkListener.addChunkNbt(Level.OVERWORLD, settling, new CompoundTag());
-        ChunkListener.addChunkNbt(Level.OVERWORLD, ready, new CompoundTag());
+        ChunkListener.addChunkNbt(Level.OVERWORLD, settling, terrain(settling));
+        ChunkListener.addChunkNbt(Level.OVERWORLD, ready, terrain(ready));
         var key = new DownloadCaptureQueue.Key(Level.OVERWORLD, 0, 0);
         queue.markLightDirty(key);
         assertTrue(queue.isLightingPending(Level.OVERWORLD, settling));
@@ -291,7 +291,7 @@ class DownloadExportSessionTest extends DownloadExportFixture {
                 new ExportScheduler(), executor,
                 work -> { throw new IllegalStateException("No target configured"); });
         ChunkPos pos = new ChunkPos(0, 0);
-        ChunkListener.addChunkNbt(Level.OVERWORLD, pos, new CompoundTag());
+        ChunkListener.addChunkNbt(Level.OVERWORLD, pos, terrain(pos));
         var work = new ExportWork.Frozen(new ExportWork.Context(ExportWork.Trigger.MANUAL, true,
                                                  ExportTestTargets.session("server:completion")),
                 ChunkListener.snapshotDirtyState(), Map.of(), Map.of(), 0, OptionalLong.empty());

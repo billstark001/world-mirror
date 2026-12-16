@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.download.SeedConversion.Operation;
 import io.github.billstark001.worldmirror.download.SeedConversion.Request;
 import io.github.billstark001.worldmirror.io.AnvilReader;
@@ -48,6 +49,7 @@ final class SeedConversionFiles {
             Path staged = tx.stagingDirectory();
             Map<Path, Path> writes = new LinkedHashMap<>();
             Set<Path> deletes = new HashSet<>();
+            var receipts = new SeedTerrainReceipts(metadata, snapshot.root());
             if (operation == Operation.SET)
                 for (Path pack : packFiles(root)) deletes.add(root.relativize(pack));
             Map<String, Set<ChunkPos>> removed = new HashMap<>();
@@ -56,8 +58,11 @@ final class SeedConversionFiles {
                 var changes = entry.getValue();
                 stageSparseRegion(root, staged, region, region.file(), writes, deletes, changes.keySet(),
                         (pos, chunk)
-                                -> SeedTerrain.transform(
-                                        pos, chunk, changes.get(pos), region.dimension(), blendEpoch));
+                                -> receipts.transform(region.dimension(), pos, chunk,
+                                        (position, previous)
+                                                -> SeedTerrain.transform(position, previous,
+                                                        changes.get(position), region.dimension(),
+                                                        blendEpoch)));
                 Set<ChunkPos> gone = new HashSet<>();
                 changes.forEach((pos, edit) -> {
                     if (edit.delete())
@@ -71,11 +76,23 @@ final class SeedConversionFiles {
                             .addAll(gone);
                 stageAuxiliary(root, staged, region, gone, writes, deletes);
             }
-            if (snapshot.root() != null
+            boolean stagedIndex = snapshot.root() != null
                     && ChunkDatabase.stageWithoutSeedGenerated(
-                            snapshot.root(), staged, metadata.sourceId, removed)) {
+                            snapshot.root(), staged, metadata.sourceId, removed);
+            stagedIndex |= receipts.stageIndex(staged);
+            if (target.existing() == null) {
+                if (snapshot.root() == null)
+                    ChunkDatabase.initialize(staged, metadata.sourceId);
+                else if (Files.notExists(staged.resolve(DATABASE))) {
+                    if (!ChunkDatabase.snapshot(snapshot.root(), staged))
+                        throw new IOException("Adopted mirror index disappeared while staging");
+                    ChunkDatabase.upgradeExisting(staged);
+                }
+                stagedIndex = true;
+            }
+            if (stagedIndex) {
                 writes.put(DATABASE, staged.resolve(DATABASE));
-                for (String suffix : new String[] {"-wal", "-shm", "-journal"}) {
+                for (String suffix : List.of("-wal", "-shm", "-journal")) {
                     Path sidecar = Path.of(DATABASE.toString() + suffix);
                     if (Files.exists(root.resolve(sidecar), LinkOption.NOFOLLOW_LINKS))
                         deletes.add(sidecar);
@@ -97,7 +114,7 @@ final class SeedConversionFiles {
                 }
                 if (!metadata.save(staged))
                     throw new IOException("Could not stage mirror metadata");
-                writes.put(Path.of(WorldMetadata.FILE_NAME), staged.resolve(WorldMetadata.FILE_NAME));
+                writes.put(Path.of(MirrorFormat.METADATA_FILE), staged.resolve(MirrorFormat.METADATA_FILE));
                 if (target.claim() != null)
                     deletes.add(Path.of(MirrorClaim.FILE_NAME));
             }
