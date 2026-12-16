@@ -8,7 +8,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
-## world-mirror-format [0.2.0] — Unreleased
+## world-mirror-format [0.2.0] — 2026-12-17
 
 ### Added
 
@@ -28,7 +28,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
-## [0.6.1] — 2026-12-16
+## [0.6.1] — 2026-12-17
 
 ### Added
 

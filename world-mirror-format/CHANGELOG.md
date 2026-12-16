@@ -2,7 +2,7 @@
 
 Releases are listed newest first by release date, after unreleased changes. Use Added, Changed, and Fixed categories where applicable. Keep the root `world-mirror-format` sections synchronized with this file. Document changes that belong to one consumer in that consumer's changelog.
 
-## [0.2.0] — Unreleased
+## [0.2.0] — 2026-12-17
 
 ### Added
 
