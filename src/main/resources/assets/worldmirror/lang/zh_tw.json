@@ -432,5 +432,17 @@
   "screen.worldmirror.seed.difference": "平均高度差：%s 格（%s 個樣本）",
   "screen.worldmirror.seed.noSamples": "沒有可供比較的主世界擷取地形。",
   "screen.worldmirror.seed.warning": "新地形可能有明顯差異。仍可套用。",
-  "screen.worldmirror.status.reviewConflicts": "審閱 %s 個待處理區塊。僅當這些本機版本和候選版本保持不變時才會執行決定。"
+  "screen.worldmirror.status.reviewConflicts": "審閱 %s 個待處理區塊。僅當這些本機版本和候選版本保持不變時才會執行決定。",
+  "screen.worldmirror.chunkmap.dimension": "維度：%s",
+  "screen.worldmirror.chunkmap.chooseDimension": "選擇維度",
+  "screen.worldmirror.chunkmap.dimension.overworld": "主世界",
+  "screen.worldmirror.chunkmap.dimension.nether": "地獄",
+  "screen.worldmirror.chunkmap.dimension.end": "終界",
+  "screen.worldmirror.chunkmap.dialog.loading": "正在讀取本機與傳入版本……",
+  "screen.worldmirror.chunkmap.dialog.changed": "版本變更或無法審閱，請關閉並重新整理。",
+  "screen.worldmirror.chunkmap.unavailable.no_target": "請選擇要查看區塊地圖的鏡像存檔。",
+  "screen.worldmirror.chunkmap.unavailable.open_world": "此存檔正在開啟。請儲存並退出後再處理衝突。",
+  "screen.worldmirror.chunkmap.unavailable.routing_unavailable": "無法確認此存檔，請重新整理 World Mirror 世界關係。",
+  "screen.worldmirror.chunkmap.unavailable.ambiguous_target": "請先解決世界身分重複，再處理衝突。",
+  "screen.worldmirror.chunkmap.unavailable.target_moved": "此存檔已移動，請重新整理 World Mirror 世界關係。"
 }

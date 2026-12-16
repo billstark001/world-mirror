@@ -432,5 +432,17 @@
   "screen.worldmirror.seed.difference": "平均高度差：%s 格（%s 个样本）",
   "screen.worldmirror.seed.noSamples": "没有可用于比较的主世界采集地形。",
   "screen.worldmirror.seed.warning": "新地形可能有明显差异。仍可应用。",
-  "screen.worldmirror.status.reviewConflicts": "审阅 %s 个待处理区块。仅当这些本地版本和候选版本保持不变时才会执行决定。"
+  "screen.worldmirror.status.reviewConflicts": "审阅 %s 个待处理区块。仅当这些本地版本和候选版本保持不变时才会执行决定。",
+  "screen.worldmirror.chunkmap.dimension": "维度：%s",
+  "screen.worldmirror.chunkmap.chooseDimension": "选择维度",
+  "screen.worldmirror.chunkmap.dimension.overworld": "主世界",
+  "screen.worldmirror.chunkmap.dimension.nether": "下界",
+  "screen.worldmirror.chunkmap.dimension.end": "末地",
+  "screen.worldmirror.chunkmap.dialog.loading": "正在读取本地与传入版本……",
+  "screen.worldmirror.chunkmap.dialog.changed": "版本变化或无法审阅，请关闭并刷新。",
+  "screen.worldmirror.chunkmap.unavailable.no_target": "请选择要查看区块地图的镜像存档。",
+  "screen.worldmirror.chunkmap.unavailable.open_world": "此存档正在打开。请保存并退出后再处理冲突。",
+  "screen.worldmirror.chunkmap.unavailable.routing_unavailable": "无法确认此存档，请刷新 World Mirror 世界关系。",
+  "screen.worldmirror.chunkmap.unavailable.ambiguous_target": "请先解决世界身份重复，再处理冲突。",
+  "screen.worldmirror.chunkmap.unavailable.target_moved": "此存档已移动，请刷新 World Mirror 世界关系。"
 }

@@ -432,5 +432,17 @@
   "screen.worldmirror.seed.difference": "Mean height difference: %s blocks (%s samples)",
   "screen.worldmirror.seed.noSamples": "No captured Overworld terrain available for comparison.",
   "screen.worldmirror.seed.warning": "The new terrain may differ substantially. You can still apply.",
-  "screen.worldmirror.status.reviewConflicts": "Review %s pending chunks. The decision applies only while these local and incoming versions remain unchanged."
+  "screen.worldmirror.status.reviewConflicts": "Review %s pending chunks. The decision applies only while these local and incoming versions remain unchanged.",
+  "screen.worldmirror.chunkmap.dimension": "Dimension: %s",
+  "screen.worldmirror.chunkmap.chooseDimension": "Choose a dimension",
+  "screen.worldmirror.chunkmap.dimension.overworld": "Overworld",
+  "screen.worldmirror.chunkmap.dimension.nether": "Nether",
+  "screen.worldmirror.chunkmap.dimension.end": "The End",
+  "screen.worldmirror.chunkmap.dialog.loading": "Reading the local and incoming versions…",
+  "screen.worldmirror.chunkmap.dialog.changed": "Changed or unreadable. Close and refresh.",
+  "screen.worldmirror.chunkmap.unavailable.no_target": "Select a mirror save to view its chunk map.",
+  "screen.worldmirror.chunkmap.unavailable.open_world": "This save is open. Save and exit it before deciding conflicts.",
+  "screen.worldmirror.chunkmap.unavailable.routing_unavailable": "The save could not be identified. Refresh World Mirror Routes.",
+  "screen.worldmirror.chunkmap.unavailable.ambiguous_target": "Resolve the duplicate world identity before deciding conflicts.",
+  "screen.worldmirror.chunkmap.unavailable.target_moved": "The save moved. Refresh World Mirror Routes."
 }

@@ -33,6 +33,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 ### Added
 
 - [fabric-26.4] Support Minecraft 26.4 with the matching Xaero World Map Bridge 0.2.1 artifact, native save codecs, GUI extraction and render API adapters. Use the stable 26.4 artifact; 26.4.1 prereleases are not part of this target.
+- Open a saved mirror's chunk map from World Mirror Routes without joining its upstream world. Review closed targets through the same conflict dialog and choose their dimension explicitly.
 
 ### Changed
 

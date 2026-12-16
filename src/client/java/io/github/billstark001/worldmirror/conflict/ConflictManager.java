@@ -187,6 +187,14 @@ public final class ConflictManager {
         return result;
     }
 
+    /** Lists dimensions that have pending region files, without decoding terrain. */
+    public static Set<ResourceKey<Level>> listDimensions(Path worldFolder) throws IOException {
+        Path root = worldFolder.resolve(CONFLICT_ROOT);
+        Set<ResourceKey<Level>> result = new HashSet<>();
+        for (var region : findRegions(root, root, null)) result.add(region.dimension());
+        return Set.copyOf(result);
+    }
+
     /** Counts pending entries across dimensions without decoding their NBT payloads. */
     public static int countAllConflicts(Path worldFolder) throws IOException {
         Path root = worldFolder.resolve(CONFLICT_ROOT);

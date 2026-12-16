@@ -180,7 +180,8 @@ public final class StatusScreen extends WorldMirrorTabbedScreen {
 
     private void addConflictButtons(int left) {
         MirrorTarget target = statusContext.target();
-        if (metrics.conflictCount() > 0 && ConflictActions.canResolve(target)) {
+        if (metrics.conflictCount() > 0
+                && ConflictActions.availability(target) == ConflictActions.Availability.READY) {
             addRenderableWidget(
                     Button.builder(Component.translatable("screen.worldmirror.status.overwriteAll"),
                                   button -> resolveAllConflicts(target, true))

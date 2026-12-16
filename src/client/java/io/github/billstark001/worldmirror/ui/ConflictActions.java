@@ -8,40 +8,50 @@ import io.github.billstark001.worldmirror.io.MirrorTarget;
 import io.github.billstark001.worldmirror.ui.map.ChunkStatusCache;
 import io.github.billstark001.worldmirror.util.OfflineTasks;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import net.fabricmc.loader.api.FabricLoader;
 
 /** One background boundary for both map-cell and bulk conflict decisions. */
 public final class ConflictActions {
+    public enum Availability {
+        READY,
+        NO_TARGET,
+        OPEN_WORLD,
+        ROUTING_UNAVAILABLE,
+        AMBIGUOUS_TARGET,
+        TARGET_MOVED;
+
+        public Component reason() {
+            return this == READY ? Component.empty()
+                                 : Component.translatable("screen.worldmirror.chunkmap.unavailable."
+                                           + name().toLowerCase(java.util.Locale.ROOT));
+        }
+    }
+
     private ConflictActions() {}
 
-    public static boolean canResolve(MirrorTarget target) {
+    public static Availability availability(MirrorTarget target) {
         if (target == null)
-            return false;
+            return Availability.NO_TARGET;
         var opened = MirrorWorldContext.current();
         if (Objects.equals(target.folder(), opened.worldFolder()))
-            return false;
+            return Availability.OPEN_WORLD;
         var graph = WorldGraphService.instance();
         var view = graph.graph();
         var node = view.nodes().get(target.nodeId());
-        if (!graph.available() || node == null || node.location() == null
-                || !view.isUnambiguous(target.nodeId())) {
-            return false;
-        }
-        Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
-        String root =
-                node.location().root() == io.github.billstark001.worldmirror.download.WorldGraph.Root.SAVES
-                ? "saves"
-                : "downloaded_worlds";
-        return game.resolve(root).resolve(node.location().folder()).equals(target.folder());
+        if (!graph.available() || node == null || node.location() == null)
+            return Availability.ROUTING_UNAVAILABLE;
+        if (!view.isUnambiguous(target.nodeId()))
+            return Availability.AMBIGUOUS_TARGET;
+        return graph.worlds().path(node.location()).equals(target.folder()) ? Availability.READY
+                                                                            : Availability.TARGET_MOVED;
     }
 
     public static void preview(MirrorTarget target, ResourceKey<Level> dimension, Set<ChunkPos> chunks,
@@ -80,8 +90,9 @@ public final class ConflictActions {
         OfflineTasks.start("WM-PreviewConflicts",
                 ()
                         -> {
-                    if (!canResolve(target))
-                        throw new IOException("Mirror routing is unavailable");
+                    var availability = availability(target);
+                    if (availability != Availability.READY)
+                        throw new IOException(availability.reason().getString());
                     return work.run();
                 },
                 failure
@@ -97,8 +108,9 @@ public final class ConflictActions {
         OfflineTasks.start("WM-ResolveConflicts",
                 ()
                         -> {
-                    if (!canResolve(target))
-                        throw new IOException("Mirror routing is unavailable");
+                    var availability = availability(target);
+                    if (availability != Availability.READY)
+                        throw new IOException(availability.reason().getString());
                     boolean success = work.run();
                     if (!success)
                         throw new IOException("Some conflict decisions failed; pending entries retained");

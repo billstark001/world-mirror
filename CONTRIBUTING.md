@@ -31,6 +31,8 @@ The download package follows the same ownership rule:
 
 Avoid adding queue locks, region transactions, strategy-specific state, or path-claiming logic back to the manager. Prefer extending an existing owner over adding a one-method utility file, but do not merge unrelated state merely to reduce the file count.
 
+The built-in chunk map has one review dialog and one persistent status cache for live and fixed saved-data views. Offline entry resolves the selected graph node to an existing `MirrorTarget` on a worker, then keeps its target and selected dimension independent of the active connection. The routing screen owns that load under its existing busy state; duplicate requests and navigation stay disabled until completion, and navigation or removal invalidates a late result. Native dimension listboxes reuse `WorldSelectionScreen`; the current save stays unavailable for decisions. Dialog generations invalidate late preview callbacks, and only the exact frozen review reaches the existing locked backend. Keep these invariants when adding map navigation; never replace the native lease with a UI availability check.
+
 Captured world state is scoped to one source world. Join, server-world, and dimension transitions must not allow cached chunks, entities, containers, or lighting overlays to leak into another source. Background work receives immutable snapshots that remain valid after live caches are cleared. A terrain receipt requires a verified MCA payload under the native save lock and a SQLite index commit. Live export can reuse an equivalent saved payload and commit the newer capture timestamp without rewriting the region. Entity output requires post-write region and dimension-wide UUID verification. A deferred terrain conflict is acknowledged after verifying the pending payload in its conflict MCA. Failed conflict application must retain that pending payload.
 
 Capture-cache mutations, including durable acknowledgements, belong to the game thread. Background exporters consume frozen snapshots and dispatch their exact revision receipts back to that thread; they must not remove live terrain, lighting, entity, or container state while capture callbacks are running. Container cleanup must also preserve newer overlays and overlays awaiting a pending chunk capture.
@@ -41,7 +43,7 @@ Legacy saved-data repairs belong in the legacy package. Keep the native 26.x clo
 
 ## Map data and rendering ownership
 
-The built-in map and the world and Xaero overlays share projection and cache code in `ui.map`. Screen navigation and dialogs remain in `ui`.
+The built-in map and the world and Xaero overlays share projection and cache code in `ui.map`. Screen navigation and shared dialog screens remain in `ui`; the map's local review widgets and selection state stay with `ChunkMapScreen` in `ui.map`.
 
 The world relationship tree and the built-in chunk map share the pointer and coordinate transform in `ui.viewport`. Keep terrain projection and world graph layout with their respective views. `WorldMirrorTabbedScreen` owns the native tab bar and footer for the in-game status and routing screens.
 

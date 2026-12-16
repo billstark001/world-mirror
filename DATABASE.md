@@ -96,6 +96,8 @@ Manual approvals use `preview(target, dimension, coordinates)` followed by `reso
 
 Immediate and deferred captures share the same compatible block-entity preparation, using only their frozen container observations. A deferred candidate stores that complete prepared result; approval installs the frozen candidate rather than consulting later live inventory data. Existing stored candidates retain their frozen contents. Before replacing any candidates in a batch, staging checks every final payload against the same 32 MiB bound used by review.
 
+The shared chunk map can select a saved target and dimension independently of a live source connection. Viewing a target grants no write authority: the currently opened save remains unavailable for approval, and previews and submissions still acquire its native save lease and revalidate the frozen evidence.
+
 For ReplayMod imports use Toolkit **0.1.3** or later with metadata schema 3. Toolkit previews and replans under the native save lock, then verifies files before committing full index records. Its slot fingerprint remains separate from shared NBT digests. Older saves must first complete the mod's paired storage migration.
 
 ## Migration and recovery

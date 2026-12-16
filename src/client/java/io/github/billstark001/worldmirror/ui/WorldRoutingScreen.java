@@ -2,11 +2,13 @@ package io.github.billstark001.worldmirror.ui;
 
 import io.github.billstark001.worldmirror.config.EnumDropdownGui;
 import io.github.billstark001.worldmirror.config.ModConfig;
+import io.github.billstark001.worldmirror.download.OperationFailures;
 import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldGraphConfig;
 import io.github.billstark001.worldmirror.download.WorldGraphService;
 import io.github.billstark001.worldmirror.legacy.LegacyLocalRoutes;
 import io.github.billstark001.worldmirror.ui.WorldGraphIconButton.Icon;
+import io.github.billstark001.worldmirror.ui.map.ChunkMapScreen;
 import io.github.billstark001.worldmirror.util.OfflineTasks;
 import me.shedaniel.autoconfig.AutoConfigClient;
 import net.minecraft.client.Minecraft;
@@ -15,6 +17,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -47,6 +50,7 @@ public final class WorldRoutingScreen extends WorldMirrorTabbedScreen {
     private Runnable back;
     private int listPage;
     private boolean busy;
+    private long navigationGeneration;
     private Component status;
     private WorldRelationshipView graphView;
     private Button graphOpen;
@@ -224,6 +228,7 @@ public final class WorldRoutingScreen extends WorldMirrorTabbedScreen {
     }
 
     public void show(Component title, List<RoutingRow> entries, Runnable back) {
+        navigationGeneration++;
         section = title;
         rows = List.copyOf(entries);
         this.back = back;
@@ -334,6 +339,35 @@ public final class WorldRoutingScreen extends WorldMirrorTabbedScreen {
         }, completed, true);
     }
 
+    void openChunkMap(String nodeId, Path folder) {
+        if (busy)
+            return;
+        busy = true;
+        status = null;
+        long navigation = navigationGeneration;
+        rebuildWidgets();
+        var client = Minecraft.getInstance();
+        OfflineTasks.start("WM-OpenChunkMap",
+                ()
+                        -> OfflineChunkMap.read(nodeId, folder),
+                failure
+                -> {
+                    OperationFailures.report(nodeId, "status_read", folder, failure);
+                    return null;
+                },
+                client::execute,
+                saved
+                -> {
+                    if (ClientDialogs.currentScreen(client) != this)
+                        return;
+                    if (saved != null && navigation == navigationGeneration)
+                        showScreen(new ChunkMapScreen(this, saved.target(), saved.focus()));
+                    else
+                        rebuildWidgets();
+                },
+                () -> busy = false);
+    }
+
     private void run(
             OfflineTasks.Work<WorldGraphService.RoutingView> work, Runnable completed, boolean saved) {
         if (busy)
@@ -373,6 +407,12 @@ public final class WorldRoutingScreen extends WorldMirrorTabbedScreen {
                     rebuildWidgets();
                 },
                 () -> busy = false);
+    }
+
+    @Override
+    public void removed() {
+        navigationGeneration++;
+        super.removed();
     }
 
     @Override
