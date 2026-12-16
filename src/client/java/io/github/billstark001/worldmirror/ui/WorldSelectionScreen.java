@@ -206,14 +206,21 @@ public final class WorldSelectionScreen extends StatusScreenApi {
         game = minecraft.gameDirectory.toPath().toAbsolutePath().normalize();
         Path root = game;
         OfflineTasks.start("WM-ReadSelectionDetails",
-                () -> readDetails(root, cancelled), ignored -> Details.EMPTY, minecraft::execute, loaded -> {
+                ()
+                        -> readDetails(root, cancelled),
+                ignored
+                -> Details.EMPTY,
+                minecraft::execute,
+                loaded
+                -> {
                     if (cancelled.get())
                         return;
                     details = loaded;
                     presentations.clear();
                     if (!search.isBlank())
                         list.populate();
-                }, () -> {});
+                },
+                () -> {});
     }
 
     private Details readDetails(Path game, AtomicBoolean cancelled) {

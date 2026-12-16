@@ -253,7 +253,7 @@ function areaSample(width) {
 
 const paths = new Map();
 for (let y = 0; y < size; y++)
-  for (let x = 0; x < size; ) {
+  for (let x = 0; x < size;) {
     const color = pixels[y * size + x];
     let end = x + 1;
     while (end < size && pixels[y * size + end] === color) end++;

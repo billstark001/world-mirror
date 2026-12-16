@@ -128,22 +128,26 @@ public final class WorldOpenMigrationController {
     }
 
     private static void recover(Minecraft client, Path folder, Runnable reload, Runnable reopen) {
-        inspect(client, folder, "WM-RecoverMirror", progress -> {
-            WMLogger.info("Mirror recovery before opening world=" + folder);
-            if (LegacyWorldMetadata.hasLegacyHeader(folder) || hasRelocationJournal(folder)
-                    || ambiguous(folder))
-                WorldGraphService.instance().refresh();
-            try (var ignored = WorldWriteLock.acquire(folder)) {
-                if (hasPendingOperation(folder) || LegacyWorldMetadata.hasLegacyHeader(folder)
-                        || ambiguous(folder))
-                    throw new IOException("Save recovery did not resolve the pending operation: " + folder);
-                var plan = MirrorMigrationCoordinator.inspect(folder);
-                if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
-                    repairSeededTerrain(client, progress, folder, plan.metadata());
-                }
-                return plan;
-            }
-        }, plan -> showDecision(client, folder, reload, reopen, plan), () -> {});
+        inspect(client, folder, "WM-RecoverMirror",
+                progress
+                -> {
+                    WMLogger.info("Mirror recovery before opening world=" + folder);
+                    if (LegacyWorldMetadata.hasLegacyHeader(folder) || hasRelocationJournal(folder)
+                            || ambiguous(folder))
+                        WorldGraphService.instance().refresh();
+                    try (var ignored = WorldWriteLock.acquire(folder)) {
+                        if (hasPendingOperation(folder) || LegacyWorldMetadata.hasLegacyHeader(folder)
+                                || ambiguous(folder))
+                            throw new IOException(
+                                    "Save recovery did not resolve the pending operation: " + folder);
+                        var plan = MirrorMigrationCoordinator.inspect(folder);
+                        if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
+                            repairSeededTerrain(client, progress, folder, plan.metadata());
+                        }
+                        return plan;
+                    }
+                },
+                plan -> showDecision(client, folder, reload, reopen, plan), () -> {});
     }
 
     private static <T> void inspect(Minecraft client, Path folder, String name, ProgressWork<T> work,

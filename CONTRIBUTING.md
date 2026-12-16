@@ -18,6 +18,8 @@ Loom compiles `src/main/java` against common Minecraft classes. Put shared model
 
 Use Manifold `#if MC_VERSION` branches for differing Minecraft types, method names, data encodings, and save layouts. Keep those branches small and local to the API boundary; lifecycle, persistence, and UI policy stay shared. The numeric macro is `major * 10000 + minor * 100 + patch`. Compile through Gradle, including tests. Published source JARs resolve those branches before Loom remapping so older targets never publish partly remapped sources. The compiler processor is not a runtime mod.
 
+Keep `manifold_version` at or above the compiler-library minimum reported by the installed Manifold IDEA plugin. The IDE plugin and compiler library use different version numbers: IDEA plugin 2026.2.6 requires compiler libraries 2026.1.16 or newer. Change the Gradle property and reload the Gradle project so main, test and lint processor paths stay aligned; do not copy the plugin's bundled snapshot JARs into the project or edit generated IDEA library entries.
+
 The download package follows the same ownership rule:
 
 - `DownloadManager` owns download commands and capture session lifecycle. `DownloadRoute` resolves and prepares targets, `DownloadCapture` handles incoming capture events, and `DownloadWorldChanges` routes source and dimension transitions. `DownloadPerformanceDiagnostics` owns the session's performance telemetry. `MirrorMove` coordinates moves with capture and export.

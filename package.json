@@ -10,7 +10,7 @@
     "logo": "node scripts/render-logo.mjs src/main/resources/assets/worldmirror"
   },
   "devDependencies": {
-    "@cpp-linter/clang-format": "22.1.8",
-    "prettier": "3.6.2"
+    "@cpp-linter/clang-format": "23.1.7",
+    "prettier": "3.10.3"
   }
 }

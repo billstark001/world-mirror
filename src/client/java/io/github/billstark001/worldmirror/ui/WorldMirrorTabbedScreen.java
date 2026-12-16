@@ -122,12 +122,15 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
 #else
         List<Tab> pages = labels.stream().<Tab>map(GridLayoutTab::new).toList();
 #endif
-        var manager = new TabManager(this::addRenderableWidget, this::removeWidget, current -> {
-            if (!selectingInitialTab && tabsEnabled) {
-                int index = pages.indexOf(current);
-                pendingTabChange = () -> onSelect.accept(index);
-            }
-        }, previous -> {});
+        var manager = new TabManager(this::addRenderableWidget, this::removeWidget,
+                current
+                -> {
+                    if (!selectingInitialTab && tabsEnabled) {
+                        int index = pages.indexOf(current);
+                        pendingTabChange = () -> onSelect.accept(index);
+                    }
+                },
+                previous -> {});
 #if MC_VERSION >= 260400
         var builder = MenuTabBar.builder(manager, width);
         for (int index = 0; index < pages.size(); index++)

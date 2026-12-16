@@ -42,6 +42,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 - Define the rejection table and player revision fields without enabling player edit tracking or persistent rejection behavior.
 - Resolve matching Xaero bridge artifacts through Gradle with pinned SHA-256 hashes instead of storing binary copies in Git; reuse the normal dependency cache in local development and CI.
 - Replace the logo with a reproducible pixel star diagram, generated from a small dependency-free JavaScript source.
+- Refresh the stable build, test and formatting dependencies and the compatible Fabric API, Cloth Config and Mod Menu releases for each supported Minecraft version. Update Manifold to the compiler-library version required by the current IDEA plugin.
 
 ### Fixed
 

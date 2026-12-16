@@ -28,13 +28,13 @@ jobs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
     steps:
       - name: Checkout format release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
 
       - name: Checkout release tooling for a retry
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           path: .release-workflow
@@ -48,13 +48,15 @@ jobs:
         run: bash "$TOOLING_ROOT/.github/scripts/release-metadata.sh" format "$RELEASE_TAG" "$GITHUB_OUTPUT" release-notes.md
 
       - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@v6.5.0
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: '21'
           distribution: 'microsoft'
+          check-latest: true
+          problem-matcher: true
 
       - name: Build format ZIP and checksum
         shell: bash
@@ -79,7 +81,7 @@ jobs:
             release-notes.md build/release-format/
 
       - name: Upload format release bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: format-release-${{ steps.metadata.outputs.tag }}
           path: build/release-format/
@@ -93,13 +95,13 @@ jobs:
       contents: write
     steps:
       - name: Download format release bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           name: format-release-${{ needs.build.outputs.tag }}
           path: build/release-format
 
       - name: Create or update format GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.6
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           name: World Mirror Format ${{ needs.build.outputs.version }}
