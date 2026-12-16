@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.download.MirrorMigrationPlan;
 import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
@@ -34,6 +36,7 @@ class SeededWorldgenTest {
         var metadata = WorldMetadata.create("mirror:seeded", WorldGraph.Kind.MIRROR, "remote:source",
                 WorldGraph.Role.SYNC, "physical namespace");
         metadata.markWorldgenCurrent(dataVersion, MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         assertTrue(WorldStructureApi.hasMirrorDataPack(world));
         assertEquals(0L, WorldStructureCreator.readSeed(world));
@@ -45,6 +48,7 @@ class SeededWorldgenTest {
         var epoch = UUID.fromString("16c8222f-1952-4d13-9adb-16527b883b6c");
         String digest = WorldStructureCreator.stageSeededGeneration(world, seed);
         metadata.markSeededGeneration(dataVersion, digest, epoch, true);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         assertEquals(seed, WorldStructureCreator.readSeed(world));
         assertFalse(WorldStructureApi.hasMirrorDataPack(world));
@@ -52,7 +56,8 @@ class SeededWorldgenTest {
         assertEquals(epoch, saved.generation.seedEpoch());
         assertEquals(WorldMetadata.NORMAL_GENERATION_PRESET, saved.generation.preset());
         assertTrue(saved.generation.blendTerrain());
-        assertFalse(Files.readString(world.resolve(WorldMetadata.FILE_NAME)).contains(Long.toString(seed)));
+        assertFalse(
+                Files.readString(world.resolve(MirrorFormat.METADATA_FILE)).contains(Long.toString(seed)));
         assertEquals(
                 MirrorMigrationPlan.State.CURRENT, MirrorMigrationPlan.inspect(world, dataVersion).state());
         assertEquals("physical namespace", saved.sourceId);
@@ -76,6 +81,7 @@ class SeededWorldgenTest {
 
         WorldStructureCreator.stageVoidGeneration(world);
         metadata.markWorldgenCurrent(dataVersion, MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         assertEquals(0L, WorldStructureCreator.readSeed(world));
         assertTrue(WorldStructureApi.hasMirrorDataPack(world));

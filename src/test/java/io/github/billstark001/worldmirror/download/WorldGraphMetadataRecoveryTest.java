@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.legacy.LegacyWorldMetadata;
 import io.github.billstark001.worldmirror.util.FileProof;
@@ -23,8 +24,8 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
     @Test
     void migratesLegacyConfigMetadataAndIndexThenOnlyUsesTheGraph() throws Exception {
         Path output = folder("downloaded_worlds", "legacy");
-        JsonSupport.writeDocument(output.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(output.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorId", MIRROR_UUID, "mirrorKind", "synchronized", "lastSyncTime", 2000,
                         "chunkUpdateTimes", Map.of("minecraft:overworld|5,9", 2000)));
         Path legacy = legacyConfig("legacy", ModConfig.SaveLocation.DOWNLOADED);
@@ -41,7 +42,8 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
         var metadata = WorldMetadata.loadIfPresent(output).orElseThrow();
         assertEquals(REMOTE, metadata.parentNodeId);
         assertEquals(2000, metadata.lastSyncTime);
-        assertFalse(Files.readString(output.resolve(WorldMetadata.FILE_NAME)).contains("chunkUpdateTimes"));
+        assertFalse(
+                Files.readString(output.resolve(MirrorFormat.METADATA_FILE)).contains("chunkUpdateTimes"));
         assertEquals(1, ChunkDatabase.countAllReadOnly(output, SOURCE));
         assertEquals(ModConfig.ConflictStrategy.MANUAL, service.conflictStrategy(MIRROR, REMOTE));
         assertFalse(Files.exists(legacy));
@@ -69,7 +71,7 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
                 -> config.withSourceSettings(
                         REMOTE, config.sourceSettings().get(REMOTE).withPinnedMirror(MIRROR)));
         Path copy = folder("saves", "A-copy");
-        Files.copy(original.resolve(WorldMetadata.FILE_NAME), copy.resolve(WorldMetadata.FILE_NAME));
+        Files.copy(original.resolve(MirrorFormat.METADATA_FILE), copy.resolve(MirrorFormat.METADATA_FILE));
         String childId = "mirror:" + UUID.randomUUID();
         writeMirror(folder("saves", "Child"), childId, MIRROR);
 
@@ -135,7 +137,7 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
         var service = service();
         service.prepare(remote());
         Path copy = folder("saves", "Copy");
-        Files.copy(original.resolve(WorldMetadata.FILE_NAME), copy.resolve(WorldMetadata.FILE_NAME));
+        Files.copy(original.resolve(MirrorFormat.METADATA_FILE), copy.resolve(MirrorFormat.METADATA_FILE));
 
         try (var ignored = net.minecraft.util.DirectoryLock.create(copy)) {
             service.refresh();
@@ -153,8 +155,8 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
     @Test
     void lockedLegacyTargetKeepsItsRoutingAndDoesNotCreateAnotherMirror() throws Exception {
         Path output = folder("downloaded_worlds", "locked-legacy");
-        JsonSupport.writeDocument(output.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(output.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorId", MIRROR_UUID));
         legacyConfig("locked-legacy", ModConfig.SaveLocation.DOWNLOADED);
         var service = service();
@@ -191,7 +193,7 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
                         .get(MIRROR));
         Files.move(held, original);
         Path copy = folder("saves", "copy");
-        Files.copy(original.resolve(WorldMetadata.FILE_NAME), copy.resolve(WorldMetadata.FILE_NAME));
+        Files.copy(original.resolve(MirrorFormat.METADATA_FILE), copy.resolve(MirrorFormat.METADATA_FILE));
 
         service.refresh();
 
@@ -205,8 +207,8 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
         service.refresh();
         assertTrue(Files.exists(configDirectory().resolve(WorldGraphConfig.FILE_NAME)));
         Path output = folder("downloaded_worlds", "late");
-        JsonSupport.writeDocument(output.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(output.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorKind", "synchronized"));
 
         service.refresh();
@@ -260,8 +262,8 @@ class WorldGraphMetadataRecoveryTest extends WorldGraphFixture {
     @Test
     void resumesAnInterruptedImportWithItsOriginallyAllocatedId() throws Exception {
         Path output = folder("downloaded_worlds", "legacy");
-        JsonSupport.writeDocument(output.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(output.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server"));
         Path oldConfig = legacyConfig("legacy", ModConfig.SaveLocation.DOWNLOADED);
         Path plan = configDirectory().resolve(".world-graph-import.json");

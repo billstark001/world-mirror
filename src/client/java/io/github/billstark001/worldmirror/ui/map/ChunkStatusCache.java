@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.conflict.ConflictManager;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import io.github.billstark001.worldmirror.download.DownloadRoute;
@@ -192,7 +193,7 @@ public final class ChunkStatusCache {
             if (!target.matchesSavedIdentity())
                 return ChunkStatusSnapshot.EMPTY;
             String dimensionId = key.dimension().identifier().toString();
-            List<ChunkDatabase.ChunkRecord> records =
+            List<ChunkRecord> records =
                     ChunkDatabase.queryVisibleReadOnly(target.folder(), target.sourceId(), dimensionId);
             Set<ChunkPos> conflicts = ConflictManager.listConflicts(target.folder(), key.dimension());
             if (!target.matchesSavedIdentity())

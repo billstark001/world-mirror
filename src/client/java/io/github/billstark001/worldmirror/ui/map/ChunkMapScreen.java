@@ -1,7 +1,11 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.config.ModConfig;
-import io.github.billstark001.worldmirror.download.ChunkDatabase;
+import io.github.billstark001.worldmirror.io.MirrorTarget;
+import io.github.billstark001.worldmirror.ui.ClientDialogs;
+import io.github.billstark001.worldmirror.ui.OfflineChunkMap;
+import io.github.billstark001.worldmirror.ui.StatusScreenApi;
 #if MC_VERSION >= 260200
 import io.github.billstark001.worldmirror.ui.ClientScreens;
 #endif
@@ -13,6 +17,7 @@ import io.github.billstark001.worldmirror.util.WMLogger;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import io.github.billstark001.worldmirror.ui.WidgetVisibility;
 #if MC_VERSION >= 260102
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 #else
@@ -29,22 +34,9 @@ import net.minecraft.world.level.Level;
 import java.util.*;
 
 /**
- * Window 1 — full-screen chunk map.
- *
- * <p>Displays a draggable grid where each cell represents one chunk.  Cell colours
- * indicate download status:
- * <ul>
- *   <li><b>Transparent</b> — never downloaded.</li>
- *   <li><b>Green→Blue</b> — downloaded via World Mirror or the replay toolkit; colour shifts from
- *       green (≤10 min ago) to blue (≥1 month ago) on a logarithmic scale.</li>
- *   <li><b>Orange</b> — written by another external source.</li>
- *   <li><b>Yellow / bright green</b> — waiting for capture / waiting for a durable write.</li>
- * </ul>
- *
- * <p>If a chunk has an unresolved conflict entry a <b>purple border</b> is drawn
- * inside its cell.  Clicking such a cell opens a small dialog offering three
- * choices: <i>Cancel</i>, <i>Overwrite</i> (apply the stored server chunk), or
- * <i>Discard</i> (keep the local chunk and delete the conflict entry).
+ * Full-screen chunk map with persistent and live status projection.
+ * Pending cells open a frozen conflict preview before enabling a decision.
+ * Coordinate transforms, colors, and tile rendering belong to the shared map helpers.
  */
 @Environment(EnvType.CLIENT)
 public class ChunkMapScreen extends Screen {
@@ -80,19 +72,17 @@ public class ChunkMapScreen extends Screen {
     private final ChunkViewportCache viewportCache = new ChunkViewportCache();
     private final ChunkMapProjection projection = new ChunkMapProjection();
     private StatusTarget statusTarget;
-    private boolean viewOpenedSave;
+    private final Screen parent;
+    private final ChunkMapSelection selection;
+    private final List<ResourceKey<Level>> dimensionChoices;
+    private final Map<ResourceKey<Level>, ChunkPos> focus;
+    private boolean positioned;
     private Button mirrorViewButton;
-    private boolean resolvingConflict;
+    private Button dimensionButton;
     private ResourceKey<Level> currentDimension;
 
-    // ── Dialog ────────────────────────────────────────────────────────────────
-
-    private ChunkPos dialogChunk;
-
-    // Permanent dialog buttons (toggled visible/invisible)
-    private Button dialogCancelBtn;
-    private Button dialogOverwriteBtn;
-    private Button dialogDiscardBtn;
+    private final ChunkMapReview review =
+            new ChunkMapReview(this::isSelected, () -> loadData(Minecraft.getInstance()));
 
     // ── Construction ─────────────────────────────────────────────────────────
 
@@ -102,7 +92,26 @@ public class ChunkMapScreen extends Screen {
 
     private ChunkMapScreen(boolean viewOpenedSave) {
         super(Component.translatable("screen.worldmirror.chunkmap.title"));
-        this.viewOpenedSave = viewOpenedSave;
+        this.parent = null;
+        this.selection = ChunkMapSelection.live(viewOpenedSave);
+        this.dimensionChoices = List.of();
+        this.focus = Map.of();
+    }
+
+    public ChunkMapScreen(Screen parent, MirrorTarget target, Map<ResourceKey<Level>, ChunkPos> focus) {
+        super(Component.translatable("screen.worldmirror.chunkmap.title"));
+        this.parent = parent;
+        this.focus = Map.copyOf(focus);
+        var choices = new ArrayList<>(List.of(Level.OVERWORLD, Level.NETHER, Level.END));
+        focus.keySet()
+                .stream()
+                .filter(key -> !choices.contains(key))
+                .sorted(Comparator.comparing(key -> key.identifier().toString()))
+                .forEach(choices::add);
+        this.dimensionChoices = List.copyOf(choices);
+        this.currentDimension =
+                choices.stream().filter(focus::containsKey).findFirst().orElse(Level.OVERWORLD);
+        this.selection = ChunkMapSelection.fixed(new StatusTarget(target, false), currentDimension);
     }
 
     @Override
@@ -110,17 +119,16 @@ public class ChunkMapScreen extends Screen {
         Minecraft client = Minecraft.getInstance();
 
         // Centre on player
-        if (client.player != null) {
+        if (!selection.fixed() && client.player != null) {
             pan.centerOn(client.player.chunkPosition().getMinBlockX() >> 4,
                     client.player.chunkPosition().getMinBlockZ() >> 4);
         }
-        if (client.level != null) {
-            currentDimension = client.level.dimension();
-        }
-        if (currentDimension == null)
-            currentDimension = Level.OVERWORLD;
-
+        currentDimension = selection.dimension(client.level == null ? null : client.level.dimension());
         loadData(client);
+        if (selection.fixed() && !positioned) {
+            centerOnPending();
+            positioned = true;
+        }
 
         // Permanent bottom buttons
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), btn -> onClose())
@@ -134,57 +142,48 @@ public class ChunkMapScreen extends Screen {
                         .build());
         mirrorViewButton = addRenderableWidget(
                 Button.builder(viewLabel(), button -> {
-                          viewOpenedSave = !viewOpenedSave;
+                          selection.toggleView();
                           button.setMessage(viewLabel());
                           loadData(client);
                       }).bounds(6, height - 24, 145, 20).build());
-        mirrorViewButton.visible = ChunkStatusCache.openedTarget(client) != null;
-
-        // Dialog buttons (hidden initially)
-        int dw = 220, dh = 90;
-        int dx = (this.width - dw) / 2;
-        int dy = (this.height - dh) / 2;
-        int btnY = dy + dh - 28;
-        int btnW = 64, gap = 8;
-        int totalW = 3 * btnW + 2 * gap;
-        int bx = (this.width - totalW) / 2;
-
-        dialogCancelBtn =
-                addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), btn -> closeDialog())
-                                .bounds(bx, btnY, btnW, 20)
-                                .build());
-
-        dialogOverwriteBtn = addRenderableWidget(
-                Button.builder(Component.translatable("screen.worldmirror.chunkmap.dialog.overwrite"),
-                              btn -> {
-                                  resolveSelectedConflict(true);
-                                  closeDialog();
-                              })
-                        .bounds(bx + btnW + gap, btnY, btnW, 20)
-                        .build());
-
-        dialogDiscardBtn = addRenderableWidget(
-                Button.builder(Component.translatable("screen.worldmirror.chunkmap.dialog.discard"), btn -> {
-                          resolveSelectedConflict(false);
-                          closeDialog();
-                      }).bounds(bx + 2 * (btnW + gap), btnY, btnW, 20).build());
-
-        setDialogButtonsVisible(false);
+        WidgetVisibility.set(
+                mirrorViewButton, !selection.fixed() && ChunkStatusCache.openedTarget(client) != null);
+        if (selection.fixed()) {
+            dimensionButton = addRenderableWidget(
+                    Button.builder(dimensionLabel(),
+                                  ignored
+                                  -> OfflineChunkMap.chooseDimension(
+                                          this, dimensionChoices, currentDimension, this::selectDimension))
+                            .bounds(6, height - 24, Math.max(80, Math.min(230, width - 138)), 20)
+                            .build());
+        }
+        review.init(width, height, this::addRenderableWidget);
     }
 
-    private void resolveSelectedConflict(boolean overwrite) {
-        StatusTarget selected = statusTarget;
-        Minecraft client = Minecraft.getInstance();
-        if (resolvingConflict || dialogChunk == null || selected == null || currentDimension == null
-                || client.level == null || !currentDimension.equals(client.level.dimension())
-                || !selected.equals(selectedTarget(client)))
-            return;
-        resolvingConflict = true;
-        ConflictActions.resolve(selected.mirror(), dialogChunk, currentDimension, overwrite, () -> {
-            resolvingConflict = false;
-            if (selected.equals(statusTarget))
-                loadData(Minecraft.getInstance());
-        });
+    private void selectDimension(ResourceKey<Level> dimension) {
+        selection.selectDimension(dimension);
+        loadData(Minecraft.getInstance());
+        centerOnPending();
+        dimensionButton.setMessage(dimensionLabel());
+    }
+
+    private Component dimensionLabel() {
+        return Component.translatable(
+                "screen.worldmirror.chunkmap.dimension", OfflineChunkMap.dimensionName(currentDimension));
+    }
+
+    private void centerOnPending() {
+        var pos = focus.getOrDefault(currentDimension, new ChunkPos(0, 0));
+        pan.centerOn(pos.getMinBlockX() >> 4, pos.getMinBlockZ() >> 4);
+    }
+
+    private boolean isSelected(StatusTarget target, ResourceKey<Level> dimension) {
+        var client = Minecraft.getInstance();
+        return ClientDialogs.currentScreen(client) == this && Objects.equals(statusTarget, target)
+                && Objects.equals(currentDimension, dimension)
+                && Objects.equals(target, selectedTarget(client))
+                && Objects.equals(dimension,
+                        selection.dimension(client.level == null ? null : client.level.dimension()));
     }
 
     // ── Data loading ──────────────────────────────────────────────────────────
@@ -200,30 +199,36 @@ public class ChunkMapScreen extends Screen {
 
     private void updateTarget(Minecraft client) {
         if (mirrorViewButton != null)
-            mirrorViewButton.visible = ChunkStatusCache.openedTarget(client) != null;
+            WidgetVisibility.set(
+                    mirrorViewButton, !selection.fixed() && ChunkStatusCache.openedTarget(client) != null);
         StatusTarget next = selectedTarget(client);
         ResourceKey<Level> dimension =
-                client == null || client.level == null ? Level.OVERWORLD : client.level.dimension();
+                selection.dimension(client == null || client.level == null ? null : client.level.dimension());
         if (!Objects.equals(statusTarget, next) || !dimension.equals(currentDimension)) {
-            closeDialog();
+            review.close();
             statusTarget = next;
             currentDimension = dimension;
         }
     }
 
     private StatusTarget selectedTarget(Minecraft client) {
-        return viewOpenedSave ? ChunkStatusCache.targetFor(client) : ChunkStatusCache.downloadTarget(client);
+        return selection.target(
+                ChunkStatusCache.openedTarget(client), ChunkStatusCache.downloadTarget(client));
     }
 
     private Component viewLabel() {
-        return Component.translatable(viewOpenedSave ? "screen.worldmirror.status.viewDestination"
-                                                     : "screen.worldmirror.status.viewOpened");
+        return Component.translatable(selection.viewOpenedSave() ? "screen.worldmirror.status.viewDestination"
+                                                                 : "screen.worldmirror.status.viewOpened");
     }
 
     // ── Rendering ─────────────────────────────────────────────────────────────
 
     @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mx = ctx.mouseX();
+        int my = ctx.mouseY();
+#elif MC_VERSION >= 260102
     public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
 #else
     public void render(GuiGraphics ctx, int mx, int my, float delta) {
@@ -233,6 +238,9 @@ public class ChunkMapScreen extends Screen {
         boolean measure = config.performance.diagnosticPerformanceLogging;
         long start = measure ? System.nanoTime() : 0L;
         updateTarget(this.minecraft);
+        mirrorViewButton.active = !review.open() && !review.busy();
+        if (dimensionButton != null)
+            dimensionButton.active = !review.open() && !review.busy();
         statusSnapshot = ChunkStatusCache.getOrScheduleRefresh(
                 statusTarget, currentDimension, PERSISTENT_REFRESH_INTERVAL_MS);
         long savedReady = measure ? System.nanoTime() : 0L;
@@ -264,7 +272,10 @@ public class ChunkMapScreen extends Screen {
         hoveredChunk = chunkAt(viewport, mx, my);
 
         Minecraft client = Minecraft.getInstance();
-        if (client.player != null) {
+        if (client.player != null
+                && selection.showsPlayerMarker(ChunkStatusCache.openedTarget(client),
+                        ChunkStatusCache.downloadTarget(client),
+                        client.level == null ? null : client.level.dimension())) {
             ChunkMapView.drawPlayerMarker(
                     ctx::fill, viewport, client.player.getX() / 16.0D, client.player.getZ() / 16.0D);
         }
@@ -288,14 +299,24 @@ public class ChunkMapScreen extends Screen {
                     width / 2, 16, 0xFFFFFF55);
         }
 
-        if (dialogChunk != null)
-            drawConflictDialog(ctx);
+        var availability = ConflictActions.availability(statusTarget == null ? null : statusTarget.mirror());
+        if (statusTarget != null && availability != ConflictActions.Availability.READY) {
 #if MC_VERSION >= 260102
+            ctx.centeredText(this.font, availability.reason(), width / 2, 29, 0xFFFFAAAA);
+#else
+            ctx.drawCenteredString(this.font, availability.reason(), width / 2, 29, 0xFFFFAAAA);
+#endif
+        }
+        if (review.open())
+            review.draw(ctx, font, width, height);
+#if MC_VERSION >= 260400
+        super.extractRenderState(ctx);
+#elif MC_VERSION >= 260102
         super.extractRenderState(ctx, mx, my, delta);
 #else
         super.render(ctx, mx, my, delta);
 #endif
-        if (hoveredChunk != null && dialogChunk == null) {
+        if (hoveredChunk != null && !review.open()) {
             drawTooltipForChunk(ctx, hoveredChunk, mx, my, now);
         }
     }
@@ -307,7 +328,7 @@ public class ChunkMapScreen extends Screen {
 #endif
         int chunkX = pos.getMinBlockX() >> 4;
         int chunkZ = pos.getMinBlockZ() >> 4;
-        ChunkDatabase.ChunkRecord rec = statusSnapshot.getRecord(chunkX, chunkZ);
+        ChunkRecord rec = statusSnapshot.getRecord(chunkX, chunkZ);
         LiveChunkStatusSnapshot.Record live = liveSnapshot.getRecord(chunkX, chunkZ);
         boolean hasConflict = statusSnapshot.hasConflict(chunkX, chunkZ);
         List<Component> lines = new ArrayList<>();
@@ -334,63 +355,12 @@ public class ChunkMapScreen extends Screen {
         ExportStatusText.append(lines, liveSnapshot.exportAt(chunkX, chunkZ), rec != null);
         if (hasConflict) {
             lines.add(Component.translatable("screen.worldmirror.chunkmap.conflict"));
-            lines.add(Component.translatable("screen.worldmirror.chunkmap.clickResolve"));
+            var availability = ConflictActions.availability(statusTarget.mirror());
+            lines.add(availability == ConflictActions.Availability.READY
+                            ? Component.translatable("screen.worldmirror.chunkmap.clickResolve")
+                            : availability.reason());
         }
         ctx.setComponentTooltipForNextFrame(this.font, lines, mx, my);
-    }
-
-    // ── Dialog ────────────────────────────────────────────────────────────────
-
-#if MC_VERSION >= 260102
-    private void drawConflictDialog(GuiGraphicsExtractor ctx) {
-        ChunkMapView.DialogBounds bounds = ChunkMapView.drawDialogFrame(ctx::fill, width, height);
-        ctx.centeredText(this.font,
-#else
-    private void drawConflictDialog(GuiGraphics ctx) {
-        ChunkMapView.DialogBounds bounds = ChunkMapView.drawDialogFrame(ctx::fill, width, height);
-        ctx.drawCenteredString(this.font,
-#endif
-                Component.translatable("screen.worldmirror.chunkmap.dialog.title"), bounds.centerX(),
-                bounds.top() + 8, 0xFFFFFFFF);
-        if (dialogChunk != null) {
-            int chunkX = dialogChunk.getMinBlockX() >> 4;
-            int chunkZ = dialogChunk.getMinBlockZ() >> 4;
-#if MC_VERSION >= 260102
-            ctx.centeredText(this.font,
-#else
-            ctx.drawCenteredString(this.font,
-#endif
-                    Component.literal("(" + chunkX + ", " + chunkZ + ")"), bounds.centerX(),
-                    bounds.top() + 22, 0xFFAAAAAA);
-        }
-#if MC_VERSION >= 260102
-        ctx.centeredText(this.font,
-#else
-        ctx.drawCenteredString(this.font,
-#endif
-                Component.translatable("screen.worldmirror.chunkmap.dialog.prompt"), bounds.centerX(),
-                bounds.top() + 36, 0xFFCCCCCC);
-    }
-
-    private void openDialog(ChunkPos chunk) {
-        dialogChunk = chunk;
-        setDialogButtonsVisible(true);
-    }
-
-    private void closeDialog() {
-        dialogChunk = null;
-        setDialogButtonsVisible(false);
-    }
-
-    private void setDialogButtonsVisible(boolean visible) {
-        if (mirrorViewButton != null)
-            mirrorViewButton.active = !visible;
-        if (dialogCancelBtn != null)
-            dialogCancelBtn.visible = visible;
-        if (dialogOverwriteBtn != null)
-            dialogOverwriteBtn.visible = visible;
-        if (dialogDiscardBtn != null)
-            dialogDiscardBtn.visible = visible;
     }
 
     // ── Input handling ────────────────────────────────────────────────────────
@@ -402,17 +372,17 @@ public class ChunkMapScreen extends Screen {
         if (super.mouseClicked(event, doubleClick))
             return true;
 
-        if (dialogChunk != null) {
+        if (review.open()) {
             if (!ChunkMapView.dialogBounds(width, height).contains(mx, my))
-                closeDialog();
+                review.close();
             return true;
         }
 
         if (MouseInput.isPrimary(event) && hoveredChunk != null && statusTarget != null
-                && ConflictActions.canResolve(statusTarget.mirror())
+                && ConflictActions.availability(statusTarget.mirror()) == ConflictActions.Availability.READY
                 && statusSnapshot.hasConflict(
                         hoveredChunk.getMinBlockX() >> 4, hoveredChunk.getMinBlockZ() >> 4)) {
-            openDialog(hoveredChunk);
+            review.open(statusTarget, currentDimension, hoveredChunk);
             return true;
         }
         pan.begin(event);
@@ -426,17 +396,35 @@ public class ChunkMapScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (dialogChunk == null && pan.move(event, cellSize))
+        if (!review.open() && pan.move(event, cellSize))
             return true;
         return super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double hDelta, double vDelta) {
-        if (dialogChunk == null) {
+        if (!review.open()) {
             cellSize = ChunkMapView.adjustCellSize(cellSize, vDelta);
         }
         return true;
+    }
+
+    @Override
+    public void onClose() {
+        if (review.open()) {
+            review.close();
+            return;
+        }
+        if (parent == null)
+            super.onClose();
+        else
+            StatusScreenApi.showScreen(parent);
+    }
+
+    @Override
+    public void removed() {
+        review.close();
+        super.removed();
     }
 
     @Override

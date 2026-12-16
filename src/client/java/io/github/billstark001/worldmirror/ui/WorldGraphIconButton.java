@@ -40,7 +40,11 @@ final class WorldGraphIconButton extends Button {
 
     @Override
 #if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+#else
     protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+#endif
         extractDefaultSprite(graphics);
 #else
     protected void renderContents(GuiGraphics graphics, int mouseX, int mouseY, float delta) {

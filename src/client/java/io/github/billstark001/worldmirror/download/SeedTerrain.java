@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import io.github.billstark001.worldmirror.download.SeedConversion.Phase;
 import io.github.billstark001.worldmirror.download.SeedConversion.Progress;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
@@ -7,7 +8,7 @@ import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import io.github.billstark001.worldmirror.io.AnvilReader;
 import io.github.billstark001.worldmirror.io.ChunkAuxiliaryData;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
-import io.github.billstark001.worldmirror.io.SeedCaptureReceipt;
+import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
 import io.github.billstark001.worldmirror.io.SeedChunkProvenance;
 import io.github.billstark001.worldmirror.io.WorldSaveLayout;
 import io.github.billstark001.worldmirror.io.WorldStructureCreator;
@@ -130,7 +131,8 @@ final class SeedTerrain {
             progress.update(Phase.SCANNING, ++completed, total);
         }
 
-        private void loadIndexRows(String dimension, Map<ChunkPos, ChunkDatabase.ChunkRecord> rows)
+        private void loadIndexRows(String dimension,
+                Map<ChunkPos, io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord> rows)
                 throws java.sql.SQLException {
             for (var row : ChunkDatabase.queryAllReadOnly(indexRoot, metadata.sourceId, dimension)) {
                 progress.checkpoint();
@@ -141,7 +143,8 @@ final class SeedTerrain {
         void dimension(ResourceKey<Level> dimension, List<Region> regions) throws Exception {
             progress.checkpoint();
             var dim = dimension.identifier().toString();
-            Map<ChunkPos, ChunkDatabase.ChunkRecord> rows = new HashMap<>();
+            Map<ChunkPos, io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord> rows =
+                    new HashMap<>();
             if (indexRoot != null)
                 loadIndexRows(dim, rows);
             Set<ChunkPos> present = new HashSet<>();
@@ -194,7 +197,8 @@ final class SeedTerrain {
             }
         }
 
-        private void inspectRegion(Region region, Map<ChunkPos, ChunkDatabase.ChunkRecord> rows,
+        private void inspectRegion(Region region,
+                Map<ChunkPos, io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord> rows,
                 Set<ChunkPos> captured, Set<ChunkPos> nearDonors, Map<ChunkPos, Region> regeneration,
                 Set<ChunkPos> removedHere, LightingPlan lighting, VoidPlan voids) throws IOException {
             Path entities = SeedTerrainFiles.sibling(region, "entities");
@@ -228,7 +232,10 @@ final class SeedTerrain {
                     String source = row == null ? null : row.updateSource();
                     Edit edit = inspectChunk(region.dimension(), chunk, source, nearDonors.contains(pos),
                             () -> auxiliary.hasData(pos));
-                    boolean receiptPending = SeedCaptureReceipt.isUnsettled(chunk, metadata.nodeId, row);
+                    boolean receiptPending = ChunkCaptureReceipt.isUnsettled(chunk,
+                            ChunkCaptureReceipt.scope(
+                                    metadata, region.dimension().identifier().toString(), pos),
+                            row);
                     if (receiptPending && (edit.delete() || edit.remapBiome() || edit.removeBlend()))
                         throw pendingReceipt(pos);
                     if (operation == SeedConversion.Operation.SET && source == null) {
@@ -329,7 +336,8 @@ final class SeedTerrain {
         }
 
         private void markBlendDonors(Region region, Set<ChunkPos> candidates, Set<ChunkPos> present,
-                Map<ChunkPos, ChunkDatabase.ChunkRecord> rows) throws IOException {
+                Map<ChunkPos, io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord> rows)
+                throws IOException {
             progress.checkpoint();
             try (var terrain = AnvilReader.open(region.file(), region.x(), region.z())) {
                 for (ChunkPos pos : terrain.positions()) {
@@ -343,7 +351,10 @@ final class SeedTerrain {
                             || (chunk.contains(SeedTerrainDigest.BLENDING_DATA)
                                     && (old == null || !old.removeBlend())))
                         continue;
-                    if (SeedCaptureReceipt.isUnsettled(chunk, metadata.nodeId, rows.get(pos)))
+                    if (ChunkCaptureReceipt.isUnsettled(chunk,
+                                ChunkCaptureReceipt.scope(
+                                        metadata, region.dimension().identifier().toString(), pos),
+                                rows.get(pos)))
                         throw pendingReceipt(pos);
                     edits.computeIfAbsent(region, ignored -> new HashMap<>())
                             .put(pos,

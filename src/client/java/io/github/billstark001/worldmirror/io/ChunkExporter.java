@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import io.github.billstark001.worldmirror.conflict.ConflictResolver;
 import io.github.billstark001.worldmirror.core.ChunkListener;
 import io.github.billstark001.worldmirror.core.EntityTracker;
@@ -28,9 +29,24 @@ import java.util.Set;
 @Environment(EnvType.CLIENT)
 public class ChunkExporter {
     /** A capture whose terrain was verified under the save lease. */
-    public record WriteStamp(long revision, long capturedAtMs, boolean physicalWrite) {
-        public WriteStamp(long revision, long capturedAtMs) {
-            this(revision, capturedAtMs, true);
+    public record WriteStamp(long revision, long capturedAtMs, boolean physicalWrite,
+            ChunkIndexStore.ChunkRecord previousIndex, ChunkIndexStore.ChunkRecord savedIndex) {
+        static WriteStamp settled(ChunkListener.CapturedChunk captured) {
+            return new WriteStamp(captured.revision(), captured.capturedAtMs(), false, null, null);
+        }
+
+        WriteStamp verified(long completedAt) {
+            var row = java.util.Objects.requireNonNull(savedIndex, "saved index");
+            Long completion = null;
+            if (physicalWrite)
+                completion = completedAt;
+            else if (previousIndex != null
+                    && java.util.Objects.equals(previousIndex.payloadDigest(), row.payloadDigest()))
+                completion = previousIndex.completedAt();
+            return new WriteStamp(revision, capturedAtMs, physicalWrite, previousIndex,
+                    new ChunkIndexStore.ChunkRecord(row.x(), row.z(), row.updateTime(), row.updateSource(),
+                            row.editRevision(), row.payloadDigest(), completion, row.baseOrigin(),
+                            row.baseSource(), row.baseTime(), row.baseDigest()));
         }
     }
 
@@ -223,7 +239,8 @@ public class ChunkExporter {
                         for (ChunkPos pos : positions) {
                             var update = updates.get(pos);
                             String source = sources.get(pos);
-                            if (hasProtectedSeedTerrain(reader, pos, source, metadata.nodeId)) {
+                            if (hasProtectedSeedTerrain(
+                                        reader, pos, source, metadata, dimension.identifier().toString())) {
                                 revisions.computeIfAbsent(dimension, ignored -> new HashMap<>())
                                         .put(pos, update.revision());
                                 continue;
@@ -244,13 +261,18 @@ public class ChunkExporter {
         return Map.copyOf(revisions);
     }
 
-    private static boolean hasProtectedSeedTerrain(
-            AnvilReader.Reader reader, ChunkPos pos, String source, String nodeId) throws IOException {
+    private static boolean hasProtectedSeedTerrain(AnvilReader.Reader reader, ChunkPos pos, String source,
+            WorldMetadata metadata, String dimension) throws IOException {
         if (source != null && !ChunkIndexStore.SEED_GENERATED.equals(source))
             return false;
         var terrain = reader.read(pos);
-        return terrain != null && (source != null || SeedChunkProvenance.hasMarker(terrain))
-                && SeedCaptureReceipt.read(terrain, nodeId) == null;
+        if (terrain == null || (source == null && !SeedChunkProvenance.hasMarker(terrain)))
+            return false;
+        if (!ChunkCaptureReceipt.hasReceipt(terrain))
+            return true;
+        if (ChunkCaptureReceipt.hasLegacyReceipt(terrain))
+            return ChunkCaptureReceipt.readLegacy(terrain, metadata.nodeId) == null;
+        return ChunkCaptureReceipt.read(terrain, ChunkCaptureReceipt.scope(metadata, dimension, pos)) == null;
     }
 
     private static long toMillis(long nanos) {

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,7 @@ class WorldTargetSelectionTest extends WorldGraphFixture {
         assertEquals(sibling, reopened.prepare(remote()).folder());
         assertNull(reopened.configSnapshot().sourceSettings().get(REMOTE).pinnedMirrorId());
         assertEquals(SIBLING, reopened.configSnapshot().sourceSettings().get(REMOTE).lastAutomaticMirrorId());
-        assertTrue(Files.exists(hidden.resolve(WorldMetadata.FILE_NAME)));
+        assertTrue(Files.exists(hidden.resolve(MirrorFormat.METADATA_FILE)));
     }
 
     @Test
@@ -110,8 +111,8 @@ class WorldTargetSelectionTest extends WorldGraphFixture {
     }
 
     private void writeLegacyMirror(Path output) throws IOException {
-        JsonSupport.writeDocument(output.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(output.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorId", MIRROR_UUID, "mirrorKind", "synchronized"));
     }
 }

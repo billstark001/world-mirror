@@ -36,6 +36,7 @@ public abstract class WorldGraphFixture {
     }
 
     static void writeMirror(Path folder, String id, String parent) {
+        ChunkIndexFixtures.create(folder, SOURCE);
         assertTrue(WorldMetadata.create(id, WorldGraph.Kind.MIRROR, parent, WorldGraph.Role.SYNC, SOURCE)
                         .save(folder));
     }

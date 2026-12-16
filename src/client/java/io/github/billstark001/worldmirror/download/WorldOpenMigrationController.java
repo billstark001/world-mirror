@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.MirrorTarget;
 import io.github.billstark001.worldmirror.io.WorldWriteLock;
 import io.github.billstark001.worldmirror.ui.ClientDialogs;
@@ -14,7 +15,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.sql.SQLException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -30,7 +30,7 @@ public final class WorldOpenMigrationController {
         if (reloadCallback instanceof Retry retry && retry.consume(worldFolder) && !recovery)
             return false;
         if (!recovery
-                && Files.notExists(worldFolder.resolve(WorldMetadata.FILE_NAME), LinkOption.NOFOLLOW_LINKS)
+                && Files.notExists(worldFolder.resolve(MirrorFormat.METADATA_FILE), LinkOption.NOFOLLOW_LINKS)
                 && Files.notExists(
                         worldFolder.resolve(LocalWorldIdentity.FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
             return false;
@@ -51,7 +51,6 @@ public final class WorldOpenMigrationController {
                         return new OpenCheck(null, true);
                     if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
                         repairSeededTerrain(client, progress, worldFolder, plan.metadata());
-                        upgradeIndex(worldFolder);
                     }
                     return new OpenCheck(plan, false);
                 },
@@ -110,15 +109,6 @@ public final class WorldOpenMigrationController {
         };
     }
 
-    private static void upgradeIndex(Path folder) {
-        try {
-            ChunkDatabase.upgradeExisting(folder);
-            OperationFailures.recovered(folder.toString(), "index_upgrade");
-        } catch (IOException | SQLException failure) {
-            OperationFailures.report(folder.toString(), "index_upgrade", folder, failure);
-        }
-    }
-
     private static void repairSeededTerrain(Minecraft client, MirrorPrompt.ProgressHandle progress,
             Path folder, WorldMetadata metadata) throws Exception {
         try {
@@ -138,23 +128,26 @@ public final class WorldOpenMigrationController {
     }
 
     private static void recover(Minecraft client, Path folder, Runnable reload, Runnable reopen) {
-        inspect(client, folder, "WM-RecoverMirror", progress -> {
-            WMLogger.info("Mirror recovery before opening world=" + folder);
-            if (LegacyWorldMetadata.hasLegacyHeader(folder) || hasRelocationJournal(folder)
-                    || ambiguous(folder))
-                WorldGraphService.instance().refresh();
-            try (var ignored = WorldWriteLock.acquire(folder)) {
-                if (hasPendingOperation(folder) || LegacyWorldMetadata.hasLegacyHeader(folder)
-                        || ambiguous(folder))
-                    throw new IOException("Save recovery did not resolve the pending operation: " + folder);
-                var plan = MirrorMigrationCoordinator.inspect(folder);
-                if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
-                    repairSeededTerrain(client, progress, folder, plan.metadata());
-                    upgradeIndex(folder);
-                }
-                return plan;
-            }
-        }, plan -> showDecision(client, folder, reload, reopen, plan), () -> {});
+        inspect(client, folder, "WM-RecoverMirror",
+                progress
+                -> {
+                    WMLogger.info("Mirror recovery before opening world=" + folder);
+                    if (LegacyWorldMetadata.hasLegacyHeader(folder) || hasRelocationJournal(folder)
+                            || ambiguous(folder))
+                        WorldGraphService.instance().refresh();
+                    try (var ignored = WorldWriteLock.acquire(folder)) {
+                        if (hasPendingOperation(folder) || LegacyWorldMetadata.hasLegacyHeader(folder)
+                                || ambiguous(folder))
+                            throw new IOException(
+                                    "Save recovery did not resolve the pending operation: " + folder);
+                        var plan = MirrorMigrationCoordinator.inspect(folder);
+                        if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
+                            repairSeededTerrain(client, progress, folder, plan.metadata());
+                        }
+                        return plan;
+                    }
+                },
+                plan -> showDecision(client, folder, reload, reopen, plan), () -> {});
     }
 
     private static <T> void inspect(Minecraft client, Path folder, String name, ProgressWork<T> work,
@@ -226,10 +219,6 @@ public final class WorldOpenMigrationController {
                     if (result.success()) {
                         try (var ignored = WorldWriteLock.acquire(target.folder())) {
                             target.requireCurrent();
-                            upgradeIndex(target.folder());
-                        } catch (IOException failure) {
-                            OperationFailures.report(
-                                    target.nodeId(), "index_upgrade", target.folder(), failure);
                         }
                     }
                     return result;

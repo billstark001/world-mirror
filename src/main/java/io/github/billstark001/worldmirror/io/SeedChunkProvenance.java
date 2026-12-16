@@ -1,21 +1,15 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
-import net.minecraft.nbt.ByteArrayTag;
-import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.IntTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.LongArrayTag;
-import net.minecraft.nbt.NumericTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -44,11 +38,11 @@ public final class SeedChunkProvenance {
     private SeedChunkProvenance() {}
 
     public static boolean hasMarker(CompoundTag chunk) {
-        return chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS).contains(SeedTerrainDigest.ATTACHMENT);
+        return chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS).contains(SeedTerrainDigest.ATTACHMENT);
     }
 
     public static Entry read(CompoundTag chunk) {
-        var attachments = chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS);
+        var attachments = chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS);
         var data = attachments.getCompound(SeedTerrainDigest.ATTACHMENT).orElse(null);
         return readPayload(data);
     }
@@ -97,51 +91,24 @@ public final class SeedChunkProvenance {
         }
     }
 
-    public static String captureDigest(CompoundTag chunk) {
-        return SeedTerrainDigest.captureDigest(portableCompound(chunk));
-    }
-
     /** Drops source ownership without removing native blending data owned by another writer. */
     public static void strip(CompoundTag chunk) {
-        var attachments = chunk.getCompound(SeedTerrainDigest.ATTACHMENTS).orElse(null);
+        var attachments = chunk.getCompound(MirrorFormat.ATTACHMENTS).orElse(null);
         if (attachments == null)
             return;
         attachments.remove(SeedTerrainDigest.ATTACHMENT);
-        attachments.remove(SeedTerrainDigest.CAPTURE_RECEIPT);
+        attachments.remove(CaptureReceipt.ATTACHMENT);
         if (attachments.remove(SeedTerrainDigest.BLENDING_ATTACHMENT) != null)
             chunk.remove(SeedTerrainDigest.BLENDING_DATA);
         if (attachments.isEmpty())
-            chunk.remove(SeedTerrainDigest.ATTACHMENTS);
+            chunk.remove(MirrorFormat.ATTACHMENTS);
     }
 
     private static String digest(CompoundTag chunk) {
-        Map<String, Object> view = new HashMap<>();
-        var sections = chunk.get("sections");
-        if (sections != null)
-            view.put("sections", portable(sections));
-        var blockEntities = chunk.get("block_entities");
-        if (blockEntities != null)
-            view.put("block_entities", portable(blockEntities));
-        return SeedTerrainDigest.digest(view);
-    }
-
-    private static Object portable(Tag tag) {
-        return switch (tag) {
-            case CompoundTag compound -> portableCompound(compound);
-            case ListTag list -> list.stream().map(SeedChunkProvenance::portable).toList();
-            case NumericTag number -> number.asNumber().orElseThrow();
-            case StringTag string -> string.asString().orElseThrow();
-            case ByteArrayTag array -> array.getAsByteArray();
-            case IntArrayTag array -> array.getAsIntArray();
-            case LongArrayTag array -> array.getAsLongArray();
-            default ->
-                throw new IllegalArgumentException("Unsupported seed baseline NBT tag: " + tag.getId());
-        };
-    }
-
-    private static Map<String, Object> portableCompound(CompoundTag compound) {
-        Map<String, Object> entries = new HashMap<>();
-        compound.entrySet().forEach(entry -> entries.put(entry.getKey(), portable(entry.getValue())));
-        return entries;
+        var view = new CompoundTag();
+        for (String field : java.util.List.of("sections", "block_entities"))
+            if (chunk.get(field) != null)
+                view.put(field, chunk.get(field));
+        return SeedTerrainDigest.digest(ChunkNbtFields.read(view));
     }
 }

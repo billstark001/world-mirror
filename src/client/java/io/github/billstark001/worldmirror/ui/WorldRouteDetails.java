@@ -95,6 +95,8 @@ final class WorldRouteDetails {
         if (editable) {
             var folder = service.worlds().path(node.location());
             entries.add(worldLocation(node));
+            entries.add(row(Component.translatable("screen.worldmirror.status.openChunkMap"),
+                    () -> screen.openChunkMap(id, folder)));
             entries.add(pair(Component.translatable("screen.worldmirror.seed.title"),
                     ()
                             -> showScreen(new MirrorSeedScreen(screen, id, folder)),

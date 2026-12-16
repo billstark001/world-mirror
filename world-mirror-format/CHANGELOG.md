@@ -2,6 +2,24 @@
 
 Releases are listed newest first by release date, after unreleased changes. Use Added, Changed, and Fixed categories where applicable. Keep the root `world-mirror-format` sections synchronized with this file. Document changes that belong to one consumer in that consumer's changelog.
 
+## [0.2.0] — 2026-12-17
+
+### Added
+
+- Define metadata schema 3, SQLite schema 1, and schema-two receipts that bind mirror scope, upstream input, full previous-index rows, and terrain presence.
+- Add nullable edit revision, payload proof, completion time, and accepted-input baseline fields to chunk rows. Publish verified native results with full-row compare-and-set, including verified claim removal.
+- Add a canonical row BLOB codec and explicit rejection storage without enabling an automatic rejection policy.
+- Share versioned input-content and complete-payload digest contracts with native and standalone consumers. Keep actual old index and receipt readers in the legacy package.
+
+### Changed
+
+- Make 0.2.0 an explicit Java API boundary: expand chunk records and observations, return structured assessments, and remove timestamp-only publication, boolean skip, and forwarding migration entry points. Consumers must update and recompile.
+- Require DELETE journaling and FULL synchronous durability for writable indexes. Explicit legacy migration preserves committed WAL data while converting it into the main database.
+
+### Fixed
+
+- Reject incomplete schemas, malformed evidence combinations, stale publication expectations, and noncanonical previous-row encodings. Legacy read-only projections never run DDL or invent edit ownership.
+
 ## [0.1.4] — 2026-11-14
 
 ### Added

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.ui;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.conflict.ConflictManager;
 import io.github.billstark001.worldmirror.download.OperationFailures;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
@@ -60,7 +61,7 @@ final class StatusMirrorMetrics {
                     var metadata = WorldMetadata.loadIfPresent(target.folder()).filter(target::matches);
                     if (metadata.isEmpty()) {
                         boolean exists =
-                                Files.isRegularFile(target.folder().resolve(WorldMetadata.FILE_NAME));
+                                Files.isRegularFile(target.folder().resolve(MirrorFormat.METADATA_FILE));
                         return new PersistentStatus(exists ? -1L : 0L, exists ? -1 : 0);
                     }
                     int count = -1;

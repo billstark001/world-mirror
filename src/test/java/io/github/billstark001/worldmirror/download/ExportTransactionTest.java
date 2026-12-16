@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.conflict.ConflictResolver;
 import io.github.billstark001.worldmirror.conflict.OverwriteResolver;
 import io.github.billstark001.worldmirror.core.ChunkListener;
@@ -46,8 +47,10 @@ class ExportTransactionTest {
         assertTrue(outcome.remaining().hasTerrain());
         assertArrayEquals(bytes, Files.readAllBytes(file));
         assertEquals(Set.of(new ChunkPos(1, 0)), outcome.result().unreadableChunks().get(Level.OVERWORLD));
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", new ChunkPos(0, 0), "world_mirror", 100L));
+            assertTrue(io.github.billstark001.worldmirror.download.ChunkIndexFixtures.blocked(
+                    db, "minecraft:overworld", new ChunkPos(0, 0), "world_mirror", 100L));
         }
     }
 
@@ -77,6 +80,7 @@ class ExportTransactionTest {
         assertTrue(written.successful());
         assertEquals(1, written.result().totalWritten());
         assertNull(MirrorClaim.read(world));
+        ChunkIndexFixtures.create(world, work.context().session().target().sourceId());
         try (var db = ChunkDatabase.open(world, work.context().session().target().sourceId())) {
             assertEquals(100L, db.queryAll("minecraft:overworld").getFirst().updateTime());
         }
@@ -88,8 +92,9 @@ class ExportTransactionTest {
         String dimension = "minecraft:overworld";
         var pos = new ChunkPos(0, 0);
         assertTrue(write(terrain(1), world, new OverwriteResolver()).successful());
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
-            assertTrue(db.recordUpdates(dimension, Map.of(pos, 100L), "replay_import"));
+            assertTrue(ChunkIndexFixtures.write(db, dimension, Map.of(pos, 100L), "replay_import"));
         }
         Path index = world.resolve("data/world_mirror.sqlite");
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + index);
@@ -99,6 +104,7 @@ class ExportTransactionTest {
         var blocked = write(terrain(2), world, new OverwriteResolver());
         assertTrue(blocked.successful());
         assertEquals(0, blocked.result().totalWritten());
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
             assertEquals("replay_import", db.queryAll(dimension).getFirst().updateSource());
         }
@@ -111,6 +117,7 @@ class ExportTransactionTest {
         var written = write(terrain(2), world, new OverwriteResolver());
         assertTrue(written.successful());
         assertEquals(1, written.result().totalWritten());
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
             var row = db.queryAll(dimension).getFirst();
             assertEquals("world_mirror", row.updateSource());
@@ -142,6 +149,7 @@ class ExportTransactionTest {
         assertEquals(Map.of(pos, 2L), outcome.durableWritten().get(Level.OVERWORLD));
         assertArrayEquals(before, Files.readAllBytes(region));
         assertEquals(beforeTime, Files.getLastModifiedTime(region));
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
             assertEquals(200L, db.queryChunk("minecraft:overworld", pos).updateTime());
         }
@@ -202,6 +210,7 @@ class ExportTransactionTest {
         assertTrue(outcome.remaining().hasTerrain());
         assertTrue(outcome.result().unreadableChunks().get(Level.OVERWORLD).isEmpty());
         assertArrayEquals(before, Files.readAllBytes(region));
+        ChunkIndexFixtures.create(world, "server:transaction");
         try (var db = ChunkDatabase.open(world, "server:transaction")) {
             assertEquals(100L, db.queryChunk("minecraft:overworld", pos).updateTime());
         }
@@ -299,7 +308,7 @@ class ExportTransactionTest {
     void metadataFailureKeepsOnlyTheDurableTimeForAMetadataOnlyRetry(@TempDir Path world) throws Exception {
         var status = new ExportStatusStore();
         assertTrue(write(terrain(1), world, new OverwriteResolver()).successful());
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME),
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE),
              backup = world.resolve("metadata-backup.json");
         ConflictResolver obstructMetadataAfterInspection = context -> {
             try {
@@ -337,7 +346,7 @@ class ExportTransactionTest {
     void unchangedMetadataSkipsReplacementButStillRequiresTheInspectedDocument(@TempDir Path world)
             throws Exception {
         assertTrue(write(terrain(1), world, new OverwriteResolver()).successful());
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         Files.setLastModifiedTime(metadata, java.nio.file.attribute.FileTime.fromMillis(1_000L));
         var originalTime = Files.getLastModifiedTime(metadata);
         assertTrue(write(terrain(1), world, new OverwriteResolver()).successful());
@@ -362,6 +371,7 @@ class ExportTransactionTest {
         assertTrue(write(terrain(1), world, new OverwriteResolver()).successful());
         var metadata = WorldMetadata.loadIfPresent(world).orElseThrow();
         metadata.sourceId = "server:other";
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         var outcome = write(terrain(2), world, new OverwriteResolver());
         assertFalse(outcome.successful());
@@ -377,6 +387,11 @@ class ExportTransactionTest {
     }
 
     private static ExportWork.Frozen terrain(int revision, CompoundTag nbt) {
+        nbt = nbt.copy();
+        if (!nbt.contains("xPos") && !nbt.contains("zPos")) {
+            nbt.putInt("xPos", 0);
+            nbt.putInt("zPos", 0);
+        }
         var snapshot = ChunkListener.snapshotOf(Map.of(Level.OVERWORLD,
                 Map.of(new ChunkPos(0, 0),
                         new ChunkListener.CapturedChunk(nbt, revision * 100L, revision, false))));
@@ -468,9 +483,14 @@ class ExportTransactionTest {
         assertEquals(0, outcome.result().totalWritten());
         assertTrue(outcome.remaining().hasTerrain());
         assertTrue(outcome.result().unreadableChunks().values().stream().allMatch(Set::isEmpty));
-        try (var db = ChunkDatabase.open(world, "server:transaction")) {
-            assertEquals("player", db.queryAll("minecraft:overworld").getFirst().updateSource());
-            assertTrue(db.shouldSkipUpdate("minecraft:overworld", new ChunkPos(0, 0), "world_mirror", 200L));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                java.sql.SQLException.class, () -> ChunkDatabase.open(world, "server:transaction"));
+        try (var connection = DriverManager.getConnection(
+                     "jdbc:sqlite:" + world.resolve("data/world_mirror.sqlite"));
+                var sql = connection.createStatement();
+                var rows = sql.executeQuery("SELECT update_source FROM chunks")) {
+            assertTrue(rows.next());
+            assertEquals("player", rows.getString(1));
         }
     }
 }

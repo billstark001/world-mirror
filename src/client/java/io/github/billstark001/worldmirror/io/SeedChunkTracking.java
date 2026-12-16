@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+
 import com.mojang.serialization.Codec;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
@@ -27,8 +29,6 @@ import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.HashMap;
@@ -45,33 +45,38 @@ public final class SeedChunkTracking {
 
     private record TrackedChunk(ResourceKey<Level> dimension, ChunkPos pos) {}
 
-    private static final AttachmentType<SeedChunkProvenance.Entry> PROVENANCE =
-            AttachmentRegistry.<SeedChunkProvenance.Entry>builder()
-                    .persistent(SeedChunkProvenance.CODEC)
-                    .buildAndRegister(Identifier.parse(SeedTerrainDigest.ATTACHMENT));
-    private static final AttachmentType<Boolean> ABSENT =
-            AttachmentRegistry.<Boolean>builder().buildAndRegister(
-                    Identifier.fromNamespaceAndPath("worldmirror", "seed_origin_absent"));
-    private static final AttachmentType<Boolean> FRESH =
-            AttachmentRegistry.<Boolean>builder().buildAndRegister(
-                    Identifier.fromNamespaceAndPath("worldmirror", "seed_awaiting_postprocess"));
-    private static final AttachmentType<Boolean> POSTPROCESSING =
-            AttachmentRegistry.<Boolean>builder().buildAndRegister(
-                    Identifier.fromNamespaceAndPath("worldmirror", "seed_postprocessing"));
-    private static final AttachmentType<String> BLENDING =
-            AttachmentRegistry.<String>builder()
-                    .persistent(Codec.STRING)
-                    .buildAndRegister(Identifier.parse(SeedTerrainDigest.BLENDING_ATTACHMENT));
-    private static final AttachmentType<CompoundTag> CAPTURE_RECEIPT =
-            AttachmentRegistry.<CompoundTag>builder()
-                    .persistent(CompoundTag.CODEC)
-                    .buildAndRegister(Identifier.parse(SeedTerrainDigest.CAPTURE_RECEIPT));
+    private static AttachmentType<SeedChunkProvenance.Entry> PROVENANCE;
+    private static AttachmentType<Boolean> ABSENT;
+    private static AttachmentType<Boolean> FRESH;
+    private static AttachmentType<Boolean> POSTPROCESSING;
+    private static AttachmentType<String> BLENDING;
+    private static AttachmentType<CompoundTag> CAPTURE_RECEIPT;
 
     private static volatile Session current;
 
     private SeedChunkTracking() {}
 
+    /** Attachment registration belongs to the explicit Fabric client initialization lifecycle. */
+    private static void registerAttachments() {
+        PROVENANCE = AttachmentRegistry.<SeedChunkProvenance.Entry>builder()
+                             .persistent(SeedChunkProvenance.CODEC)
+                             .buildAndRegister(Identifier.parse(SeedTerrainDigest.ATTACHMENT));
+        ABSENT = AttachmentRegistry.<Boolean>builder().buildAndRegister(
+                Identifier.fromNamespaceAndPath("worldmirror", "seed_origin_absent"));
+        FRESH = AttachmentRegistry.<Boolean>builder().buildAndRegister(
+                Identifier.fromNamespaceAndPath("worldmirror", "seed_awaiting_postprocess"));
+        POSTPROCESSING = AttachmentRegistry.<Boolean>builder().buildAndRegister(
+                Identifier.fromNamespaceAndPath("worldmirror", "seed_postprocessing"));
+        BLENDING = AttachmentRegistry.<String>builder()
+                           .persistent(Codec.STRING)
+                           .buildAndRegister(Identifier.parse(SeedTerrainDigest.BLENDING_ATTACHMENT));
+        CAPTURE_RECEIPT = AttachmentRegistry.<CompoundTag>builder()
+                                  .persistent(CompoundTag.CODEC)
+                                  .buildAndRegister(Identifier.parse(CaptureReceipt.ATTACHMENT));
+    }
+
     public static void register() {
+        registerAttachments();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             Path folder = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
             var metadata = WorldMetadata.loadIfPresent(folder).orElse(null);
@@ -265,47 +270,126 @@ public final class SeedChunkTracking {
 
     /** Reconciles the last native read or write per position after successful storage flush. */
     public static final class IndexWrites {
+        @FunctionalInterface
+        public interface SavedChunkReader {
+            CompoundTag read(ChunkPos pos) throws IOException;
+        }
+
+        @FunctionalInterface
+        private interface SavedVerification {
+            void verify(Set<ChunkPos> generated, Set<ChunkPos> other) throws IOException;
+        }
+
         private final Path folder;
-        private final Map<ChunkPos, Boolean> pending = new HashMap<>();
+        private final Set<ChunkPos> pending = new HashSet<>();
+        private final Set<ChunkPos> uncertainWrites = new HashSet<>();
+        private Session pendingOwner;
 
         public IndexWrites(Path folder) {
             this.folder = folder.toAbsolutePath().normalize();
         }
 
-        public void observe(ResourceKey<Level> dimension, ChunkPos pos, CompoundTag nbt) {
-            var session = owner(dimension);
-            if (session == null || SharedConstants.DEBUG_DONT_SAVE_WORLD)
-                return;
-            var entry = nbt == null ? null : SeedChunkProvenance.read(nbt);
-            pending.put(pos, entry != null && SeedChunkProvenance.isUnmodified(nbt, entry));
+        /** A successful read must not clear uncertainty left by an incomplete native write. */
+        public void observedRead(ResourceKey<Level> dimension, ChunkPos pos) {
+            track(dimension, pos);
         }
 
-        public void flushed(ResourceKey<Level> dimension) {
+        public void beforeWrite(ResourceKey<Level> dimension, ChunkPos pos) {
+            if (track(dimension, pos))
+                uncertainWrites.add(pos);
+        }
+
+        public void written(ResourceKey<Level> dimension, ChunkPos pos) {
+            if (track(dimension, pos))
+                uncertainWrites.remove(pos);
+        }
+
+        private boolean track(ResourceKey<Level> dimension, ChunkPos pos) {
             var session = owner(dimension);
-            if (pending.isEmpty() || session == null)
+            if (session == null || SharedConstants.DEBUG_DONT_SAVE_WORLD)
+                return false;
+            if (pendingOwner == null)
+                pendingOwner = session;
+            pending.add(pos);
+            return true;
+        }
+
+        /** Native flush forces bytes before close pads the final sector; read through that open storage. */
+        public void flushed(ResourceKey<Level> dimension, SavedChunkReader reader) {
+            var positions = new HashSet<>(pending);
+            positions.removeAll(uncertainWrites);
+            reconcile(dimension, (generated, other) -> verifySaved(reader, positions, generated, other));
+        }
+
+        /** Native close has padded and forced each file; verify through fresh strict offline readers. */
+        public void closed(ResourceKey<Level> dimension) {
+            reconcile(dimension, this::verifyClosed);
+        }
+
+        private void reconcile(ResourceKey<Level> dimension, SavedVerification verification) {
+            var session = owner(dimension);
+            if (session == null || session != pendingOwner) {
+                pending.clear();
+                uncertainWrites.clear();
+                return;
+            }
+            if (pending.isEmpty())
                 return;
             var generated = new HashSet<ChunkPos>();
             var other = new HashSet<ChunkPos>();
-            pending.forEach((pos, pristine) -> (pristine ? generated : other).add(pos));
             try {
-                var file = session.worldFolder().resolve(MirrorFormat.DATABASE_FILE);
-                if (!generated.isEmpty() || !Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
-                    try (var db = ChunkDatabase.open(session.worldFolder(), session.sourceId())) {
-                        var id = dimension.identifier().toString();
-                        db.recordSeedGeneratedIfMissing(id, generated);
-                        db.removeSeedGenerated(id, other);
-                    }
+                verification.verify(generated, other);
+                if (owner(dimension) != session) {
+                    pending.clear();
+                    uncertainWrites.clear();
+                    return;
                 }
-                pending.clear();
-            } catch (SQLException | RuntimeException failure) {
+                if (generated.isEmpty() && other.isEmpty())
+                    return;
+                try (var db = ChunkDatabase.open(session.worldFolder(), session.sourceId())) {
+                    var id = dimension.identifier().toString();
+                    db.recordSeedGeneratedIfMissing(id, generated);
+                    db.removeSeedGenerated(id, other);
+                }
+                pending.removeAll(generated);
+                pending.removeAll(other);
+                uncertainWrites.removeAll(generated);
+                uncertainWrites.removeAll(other);
+            } catch (IOException | SQLException | RuntimeException failure) {
                 WMLogger.warnRateLimited("seed-chunk-index:" + folder, 30_000L,
-                        "Could not refresh the derived seed terrain index for " + folder, failure);
+                        "Could not verify the saved seed terrain index for " + folder, failure);
+            }
+        }
+
+        private static void verifySaved(SavedChunkReader reader, Set<ChunkPos> positions,
+                Set<ChunkPos> generated, Set<ChunkPos> other) throws IOException {
+            for (var pos : positions) {
+                var nbt = reader.read(pos);
+                if (nbt != null)
+                    TerrainChunkNbt.requireCoordinates(nbt, pos);
+                var entry = nbt == null ? null : SeedChunkProvenance.read(nbt);
+                (entry != null && SeedChunkProvenance.isUnmodified(nbt, entry) ? generated : other).add(pos);
+            }
+        }
+
+        private void verifyClosed(Set<ChunkPos> generated, Set<ChunkPos> other) throws IOException {
+            Map<AnvilReader.RegionCoordinates, Set<ChunkPos>> regions = new HashMap<>();
+            for (var pos : pending)
+                regions.computeIfAbsent(new AnvilReader.RegionCoordinates(pos.getRegionX(), pos.getRegionZ()),
+                               ignored -> new HashSet<>())
+                        .add(pos);
+            for (var region : regions.entrySet()) {
+                var coordinate = region.getKey();
+                var file = folder.resolve("r." + coordinate.x() + "." + coordinate.z() + ".mca");
+                try (var reader = AnvilReader.open(file, coordinate.x(), coordinate.z())) {
+                    verifySaved(reader::read, region.getValue(), generated, other);
+                }
             }
         }
 
         private Session owner(ResourceKey<Level> dimension) {
             var session = current;
-            if (session == null)
+            if (session == null || (pendingOwner != null && pendingOwner != session))
                 return null;
             try {
                 return WorldSaveLayout.regionDirectory(session.worldFolder(), dimension).equals(folder)

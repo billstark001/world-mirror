@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.download.WorldGraph.Location;
 import io.github.billstark001.worldmirror.download.WorldGraph.Root;
@@ -39,8 +40,8 @@ class WorldGraphInventoryTest {
         Path mirror = save(Root.SAVES, "Mirror");
         String historicalSource = "local:Historical name";
         String parent = WorldGraphConfig.deterministicId("unresolved", historicalSource);
-        JsonSupport.writeDocument(mirror.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", historicalSource,
+        JsonSupport.writeDocument(mirror.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", historicalSource,
                         "sourceType", "singleplayer", "mirrorId", "child", "mirrorKind", "synchronized"));
         save(Root.DOWNLOADED, "DownloadedOriginal");
         Files.createDirectory(original.resolveSibling("Empty"));
@@ -108,7 +109,7 @@ class WorldGraphInventoryTest {
         assertNotNull(parentId);
         assertEquals(new MirrorClaim.Claim(before.operationId(), childId, parentId, namespace),
                 MirrorClaim.read(reservation));
-        assertFalse(Files.exists(reservation.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(reservation.resolve(MirrorFormat.METADATA_FILE)));
         assertFalse(Files.exists(reservation.resolve("level.dat")));
 
         var reopened = new WorldGraphService(game, config);
@@ -133,7 +134,7 @@ class WorldGraphInventoryTest {
 
         assertArrayEquals(level, Files.readAllBytes(ordinary.resolve("level.dat")));
         assertArrayEquals(claim, Files.readAllBytes(ordinary.resolve(MirrorClaim.FILE_NAME)));
-        assertFalse(Files.exists(ordinary.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(ordinary.resolve(MirrorFormat.METADATA_FILE)));
         assertNull(LocalWorldIdentity.read(original));
     }
 
@@ -187,7 +188,7 @@ class WorldGraphInventoryTest {
         service.worlds().moveWorld(node, ModConfig.SaveLocation.SAVES);
         Path moved = game.resolve("saves/Reservation");
         assertEquals(claim, MirrorClaim.read(moved));
-        assertFalse(Files.exists(moved.resolve(WorldMetadata.FILE_NAME)));
+        assertFalse(Files.exists(moved.resolve(MirrorFormat.METADATA_FILE)));
         assertTrue(Files.notExists(folder));
         service.worlds().deleteWorld(node, new Location(Root.SAVES, "Reservation"));
         assertTrue(Files.notExists(moved));

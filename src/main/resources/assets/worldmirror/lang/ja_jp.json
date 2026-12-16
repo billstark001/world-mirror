@@ -1,22 +1,18 @@
 {
   "key.category.worldmirror.default": "World Mirror",
-
   "key.worldmirror.export": "ワールドをエクスポート",
   "key.worldmirror.clear": "キャッシュデータをクリア",
   "key.worldmirror.toggle": "ダウンロードの切り替え",
   "key.worldmirror.status": "ステータス画面を開く",
   "key.worldmirror.chunkMap": "チャンクマップを開く",
   "key.worldmirror.worldOverlay": "ワールド内チャンクオーバーレイの切り替え",
-
   "config.worldmirror.saveLoc": "ワールドの場所",
   "config.worldmirror.saveLoc.downloaded": "ダウンロード済みワールドフォルダー",
   "config.worldmirror.saveLoc.saves": "セーブフォルダ",
-
   "config.worldmirror.conflictStrategy": "競合戦略",
   "config.worldmirror.conflictStrategy.overwrite": "上書き",
   "config.worldmirror.conflictStrategy.ignore": "無視",
   "config.worldmirror.conflictStrategy.manual": "手動",
-
   "msg.worldmirror.downloadStart": "§aWorld Mirror：有効",
   "msg.worldmirror.downloadStop": "§cWorld Mirror：無効",
   "msg.worldmirror.capture.degraded": "World Mirror：%sのため取得負荷を軽減しました。保留中の処理は保持され、書き出しとアンロード前の取得は続行します。",
@@ -39,7 +35,6 @@
   "msg.worldmirror.nearbyNoChunks": "半径 %s 内でチャンクを取得できませんでした。",
   "msg.worldmirror.nearbyDone": "saves/%s にエクスポートしました",
   "msg.worldmirror.nearbyFailed": "エクスポートに失敗しました。詳細は latest.log を確認してください。",
-
   "screen.worldmirror.status.title": "World Mirror ステータス",
   "screen.worldmirror.status.sourceType": "タイプ",
   "screen.worldmirror.status.sourceId": "ソース",
@@ -97,13 +92,11 @@
   "screen.worldmirror.status.xaeroOverlay.unavailable": "利用不可",
   "screen.worldmirror.status.xaeroOverlay.exact": "精密注入",
   "screen.worldmirror.status.xaeroOverlay.tail": "Tail フォールバック",
-
   "screen.worldmirror.tab.status": "ステータス",
   "screen.worldmirror.tab.settings": "設定",
   "screen.worldmirror.tab.conflicts": "競合",
   "screen.worldmirror.tab.settingsHeader": "ワールド別設定",
   "screen.worldmirror.tab.conflictsHeader": "競合チャンク",
-
   "screen.worldmirror.chunkmap.title": "チャンクマップ",
   "screen.worldmirror.chunkmap.refresh": "更新",
   "screen.worldmirror.chunkmap.notDownloaded": "§7未ダウンロード",
@@ -122,11 +115,9 @@
   "screen.worldmirror.chunkmap.live.pending_write": "保存待ち",
   "screen.worldmirror.chunkmap.live.pending_capture": "取得待ち",
   "screen.worldmirror.chunkmap.currentMirror": "現在のミラーセーブのキャプチャ状態を表示中",
-
   "screen.worldmirror.captureMirror.title": "ミラーセーブからキャプチャ",
   "screen.worldmirror.captureMirror.body": "このワールドは World Mirror のミラーセーブです。キャプチャは継続でき、状態マップはこのセーブ自身の状態を表示します。",
   "screen.worldmirror.captureMirror.outdated": "このミラーセーブは更新が必要です。キャプチャは継続できますが、ワールド生成に依存する前に終了してワールド一覧から更新してください。",
-
   "screen.worldmirror.upgrade.checking": "ミラーワールドの生成設定を確認中…",
   "screen.worldmirror.seed.repairRead": "シード設定前のバックアップを読み込み中…",
   "screen.worldmirror.seed.repairScan": "旧虚空の境界周辺を検査中…",
@@ -156,18 +147,15 @@
   "screen.worldmirror.upgrade.completeBody": "World Mirror schema とアセットは最新です。",
   "screen.worldmirror.upgrade.failedTitle": "ミラー更新に失敗しました",
   "screen.worldmirror.upgrade.failedBody": "ミラーは更新済みとして記録されませんでした：%s",
-
   "overlay.worldmirror.mirrorIndicator": "ミラー",
   "toast.worldmirror.mirrorIndicator.title": "World Mirror",
   "toast.worldmirror.mirrorIndicator.body": "Xaero はこのミラーセーブのキャプチャ状態を表示しています。",
-
   "screen.worldmirror.mirrorWarning.title": "World Mirror のミラーセーブを検出しました",
   "screen.worldmirror.mirrorWarning.body": "キャプチャは継続します。状態マップはこのセーブのキャプチャ状態を表示します。",
   "screen.worldmirror.mirrorWarning.state.current": "ワールド生成 schema は最新です。",
   "screen.worldmirror.mirrorWarning.state.outdated": "ワールド生成 schema は古いため、安全に更新するには元のソースワールドを開いて同期してください。",
   "screen.worldmirror.mirrorWarning.state.future": "このセーブは新しい World Mirror で作成されているため変更しません。",
   "screen.worldmirror.mirrorWarning.state.unreadable": "ミラー metadata を読み取れません。",
-
   "screen.worldmirror.exportNearby.title": "近くの領域をエクスポート",
   "screen.worldmirror.exportNearby.worldName": "ワールド名",
   "screen.worldmirror.exportNearby.radius": "半径（チャンク）",
@@ -177,7 +165,6 @@
   "screen.worldmirror.exportNearby.lineage.inherit_original": "元のソースを継承",
   "screen.worldmirror.exportNearby.lineage.current_mirror": "現在のミラーセーブ",
   "screen.worldmirror.exportNearby.lineage.independent": "独立スナップショット",
-
   "screen.worldmirror.move.title": "ミラーワールドを移動しますか？",
   "screen.worldmirror.move.message": "このミラーを %s に移動しますか？",
   "screen.worldmirror.move.warning": "ミラーは一括で移動され、既存データとの統合は行いません。",
@@ -187,27 +174,22 @@
   "screen.worldmirror.move.failure.source_missing": "ミラーフォルダーがもう存在しません。",
   "screen.worldmirror.move.failure.target_exists": "移動先のミラーフォルダーがすでに存在します。",
   "screen.worldmirror.move.failure.io_error": "ミラーフォルダーを移動できませんでした。ログを確認してください。",
-
   "text.autoconfig.worldmirror.title": "World Mirror 設定",
-
   "text.autoconfig.worldmirror.option.defaultSaveLocation": "ワールドの場所",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.@Tooltip": "ダウンロードされたワールドの保存先。\nDOWNLOADED：ゲームディレクトリ/downloaded_worlds\nSAVES：ゲームディレクトリ/saves/<名前>",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.downloaded": "ダウンロード済みワールドフォルダー",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.saves": "セーブフォルダ",
-
   "text.autoconfig.worldmirror.option.syncIntervalSeconds": "同期間隔（秒）",
   "text.autoconfig.worldmirror.option.syncIntervalSeconds.@Tooltip": "定期モードのエクスポート間隔と、適応型モードの最大保存待ち時間（秒）。",
   "text.autoconfig.worldmirror.option.pipelineMode": "ダウンロードパイプライン",
   "text.autoconfig.worldmirror.option.pipelineMode.@Tooltip": "次にダウンロードを開始するときに適用されます。定期モードは一定間隔でエクスポートします。適応型モードは変更に応じてエクスポートし、保存待ち時間を制限します。",
   "text.autoconfig.worldmirror.option.pipelineMode.stable_periodic": "定期",
   "text.autoconfig.worldmirror.option.pipelineMode.experimental_adaptive": "適応型",
-
   "text.autoconfig.worldmirror.option.defaultConflictStrategy": "競合戦略",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.@Tooltip": "ローカルチャンクが既に存在する場合の処理方法。\nOVERWRITE：ローカルチャンクをサーバーバージョンで置き換える。\nIGNORE：ローカルチャンクを保持する。\nMANUAL：手動処理のためにキューに追加（Ignoreにフォールバック）。",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.overwrite": "上書き",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.ignore": "無視",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.manual": "手動",
-
   "text.autoconfig.worldmirror.option.newWorldTime": "新規ミラーの時刻",
   "text.autoconfig.worldmirror.option.newWorldTime.@Tooltip": "現在のワールドに従う場合は作成時に元の時刻をコピーし、既定値では朝になります。",
   "text.autoconfig.worldmirror.option.newWorldTime.follow_current": "現在のワールドに従う",
@@ -220,21 +202,15 @@
   "text.autoconfig.worldmirror.option.newWorldDifficulty.@Tooltip": "現在のワールドに従う場合は元の難易度をコピーし、既定値ではピースフルになります。",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.follow_current": "現在のワールドに従う",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.default": "ピースフル",
-
   "text.autoconfig.worldmirror.option.cache": "キャッシュ制御",
-
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks": "最大キャッシュチャンク数",
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks.@Tooltip": "保存済みチャンクの保持数の上限。未保存の変更はメモリに残るため、上限を超える場合があります。0で無効。",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks": "最大キャッシュ距離（チャンク）",
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks.@Tooltip": "この半径を超えた保存済みチャンクはキャッシュから削除できます。未保存の変更は保持します。0で無効。",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds": "最大キャッシュ時間（秒）",
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds.@Tooltip": "保存済みチャンクの保持時間。未保存の変更は時間経過で削除しません。0で無効。",
-
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport": "エクスポート後にキャッシュを無効化",
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport.@Tooltip": "リージョンの検証とSQLiteのコミット後に、書き出したキャッシュの版を削除します。より新しい取得データは保持します。",
-
   "text.autoconfig.worldmirror.option.performance": "パフォーマンス",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros": "キャプチャ予算（µs/tick）",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros.@Tooltip": "両パイプライン共通のメインスレッド・スケジューリング上限です。適応モードでも増えませんが、処理中の 1 チャンクは超過して完了する場合があります。",
@@ -248,29 +224,22 @@
   "text.autoconfig.worldmirror.option.performance.diagnosticPerformanceLogging.@Tooltip": "ダウンロード開始時にグローバル設定と現在のワールド設定をすべて記録します。その後30秒ごとにキャプチャ遅延の分位点と理由、GCコレクター別情報、パイプライン・エクスポート段階、遅い region を記録します。通常はオフを推奨します。",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis": "低速 Region しきい値（ms）",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis.@Tooltip": "診断ログ有効時、この時間を超えた region ステージを報告します。",
-
   "text.autoconfig.worldmirror.option.chunkMap": "チャンクマップ",
-
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold": "疎描画しきい値",
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold.@Tooltip": "マップのセルサイズがこの値以下の場合、チャンク単位のグリッドを非表示にします。低ズームでは軽量な 16/4 チャンク間隔のガイド線を使用します。",
-
   "text.autoconfig.worldmirror.option.chunkMap.background": "マップ背景",
   "text.autoconfig.worldmirror.option.chunkMap.background.@Tooltip": "チャンクマップで使用する背景スタイル。",
   "text.autoconfig.worldmirror.option.chunkMap.background.black": "黒",
   "text.autoconfig.worldmirror.option.chunkMap.background.transparent": "透明",
-
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay": "Xaero World Map オーバーレイ",
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay.@Tooltip": "Xaero's World Map が導入されている場合、World Mirror のチャンク状態を全画面ワールドマップ上に直接描画します。",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection": "Xaero オーバーレイ注入方式",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.@Tooltip": "Xaero オーバーレイ mixin の適用方式です。EXACT_ONLY は検証済み Xaero バージョンで描画順を保つ精密注入のみを使います。TAIL_FALLBACK は未知のバージョンでのクラッシュを避けますが、Xaero の地図 UI 要素より前面に描画される可能性があります。Xaero のマップクラス読み込み後に変更した場合は再起動が必要です。",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.disabled": "無効",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.exact_only": "精密注入のみ",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.tail_fallback": "Tail フォールバック",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds": "Xaero オーバーレイ更新間隔（秒）",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds.@Tooltip": "Xaero World Map オーバーレイがバックグラウンドでディスクからチャンク状態を再読み込みする頻度です。",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells": "Xaero オーバーレイ最大セル数",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells.@Tooltip": "Xaero オーバーレイで描画する画面セル数の上限です。低ズーム時は値を下げると性能が向上します。",
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlay": "ワールド内オーバーレイ（元のワールド）",
@@ -291,36 +260,28 @@
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlayInnerGrid.@Tooltip": "同じ状態の隣接チャンク間にも境界線を描画します。オフにすると外周と状態の変わる境界だけを表示します。遠距離では集約タイル単位です。",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent": "ワールド内オーバーレイの不透明度（%）",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent.@Tooltip": "塗りと輪郭の不透明度を調整します。100% は従来と同じで、既定の 60% はより透明です。",
-
   "text.autoconfig.worldmirror.option.lifecycle": "ライフサイクル動作",
-
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld": "ワールド参加時",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.@Tooltip": "プレイヤーがワールドまたはサーバーに参加（または再参加）したときのダウンロード状態。\nSTART：自動的にダウンロードを開始。\nSTOP：ダウンロードを停止（デフォルト）。\nKEEP：現在の状態を維持。",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.start": "開始",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.stop": "停止",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.keep": "維持",
-
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange": "ディメンション変更時",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.@Tooltip": "プレイヤーが別のディメンション（例：オーバーワールド → ネザー）に移動したときのダウンロード状態。\nSTART：自動的にダウンロードを開始。\nSTOP：ダウンロードを停止。\nKEEP：現在の状態を維持（デフォルト）。",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.start": "開始",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.stop": "停止",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.keep": "維持",
-
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange": "サーバーワールド変更時",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.@Tooltip": "サーバーアドレスまたはローカルワールド名の変更を検出した場合のダウンロード状態。同じアドレス内の論理ワールドは区別できません。\nSTART：自動的にダウンロードを開始。\nSTOP：ダウンロードを停止（デフォルト）。\nKEEP：現在の状態を維持。",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.start": "開始",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.stop": "停止",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.keep": "維持",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport": "エクスポート前に周辺チャンクを取得",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport.@Tooltip": "手動エクスポート前に周囲のロード済みチャンクを取得キューへ追加します。定期・適応型の自動エクスポートではこの走査を行いません。",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop": "停止時に周辺チャンクを取得",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop.@Tooltip": "ダウンロード停止時に、プレイヤー周辺の読み込み済みチャンクを1回追加で取得します。",
-
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop": "停止時に全キャッシュを書き出す",
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop.@Tooltip": "ダウンロード停止時に、現在キャッシュされている全チャンクを1回書き出します。停止時取得が有効なら、先に周辺チャンクを取得してから書き出します。",
-
   "screen.worldmirror.export.state.queued": "待機中",
   "screen.worldmirror.export.state.writing": "書き込み中",
   "screen.worldmirror.export.state.failed": "すべて失敗",
@@ -350,7 +311,6 @@
   "msg.worldmirror.exportToast.exportPartial": "World Mirror：一部出力済み",
   "msg.worldmirror.exportToast.exportRecovered": "World Mirror：復旧",
   "msg.worldmirror.exportToast.health": "%s · 未解決 %s",
-
   "msg.worldmirror.fileOperationFailed": "World Mirror のファイル操作を確認してください",
   "msg.worldmirror.fileOperationDetails": "接続先：%s、段階：%s、パス：%s、原因：%s。元のデータは保持されています。ログを確認し、修復後に再試行してください。",
   "screen.worldmirror.status.viewDestination": "ダウンロード先を表示",
@@ -471,5 +431,18 @@
   "screen.worldmirror.seed.protected": "保持する確認済みチャンク：%s・由来不明：%s",
   "screen.worldmirror.seed.difference": "平均高低差：%s ブロック（%s サンプル）",
   "screen.worldmirror.seed.noSamples": "比較できるオーバーワールドの取得済み地形がありません。",
-  "screen.worldmirror.seed.warning": "新しい地形は大きく異なる可能性があります。適用は可能です。"
+  "screen.worldmirror.seed.warning": "新しい地形は大きく異なる可能性があります。適用は可能です。",
+  "screen.worldmirror.status.reviewConflicts": "保留中の %s チャンクを確認します。ローカルと候補のバージョンが変わっていない場合にのみ適用します。",
+  "screen.worldmirror.chunkmap.dimension": "ディメンション：%s",
+  "screen.worldmirror.chunkmap.chooseDimension": "ディメンションを選択",
+  "screen.worldmirror.chunkmap.dimension.overworld": "オーバーワールド",
+  "screen.worldmirror.chunkmap.dimension.nether": "ネザー",
+  "screen.worldmirror.chunkmap.dimension.end": "ジ・エンド",
+  "screen.worldmirror.chunkmap.dialog.loading": "ローカルと受信したバージョンを読み込み中…",
+  "screen.worldmirror.chunkmap.dialog.changed": "内容を確認できません。更新してください。",
+  "screen.worldmirror.chunkmap.unavailable.no_target": "チャンクマップを表示するミラーのセーブを選択してください。",
+  "screen.worldmirror.chunkmap.unavailable.open_world": "このセーブは開いています。保存して退出してから競合を処理してください。",
+  "screen.worldmirror.chunkmap.unavailable.routing_unavailable": "セーブを確認できません。World Mirror のワールド関係を更新してください。",
+  "screen.worldmirror.chunkmap.unavailable.ambiguous_target": "重複するワールド識別情報を解決してから競合を処理してください。",
+  "screen.worldmirror.chunkmap.unavailable.target_moved": "セーブが移動しました。World Mirror のワールド関係を更新してください。"
 }

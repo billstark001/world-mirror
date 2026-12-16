@@ -46,7 +46,7 @@ class DownloadExportShutdownTest extends DownloadExportFixture {
                         io.github.billstark001.worldmirror.io.ExportProgress.NONE);
         var coordinator = new DownloadExportCoordinator(
                 new DownloadCaptureQueue(() -> false, 1, () -> 8), scheduler, executor, jobs);
-        ChunkListener.addChunkNbt(Level.OVERWORLD, new ChunkPos(0, 0), new CompoundTag());
+        ChunkListener.addChunkNbt(Level.OVERWORLD, new ChunkPos(0, 0), terrain(new ChunkPos(0, 0)));
         try {
             coordinator.submit(jobs.apply(prepared("server:broken").terrainOnly()), 0);
             executor.submit(() -> {}).get(15, TimeUnit.SECONDS);

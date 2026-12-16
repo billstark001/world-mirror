@@ -83,6 +83,9 @@ public final class ChunkWorldOverlayRenderApi {
         try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                      ()
                              -> "World Mirror overlay",
+#if MC_VERSION >= 260400
+                     net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+#endif
                      target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(),
                      OptionalDouble.empty())) {
             RenderSystem.bindDefaultUniforms(pass);

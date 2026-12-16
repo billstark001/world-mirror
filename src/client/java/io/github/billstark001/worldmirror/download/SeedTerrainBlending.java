@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.download.SeedConversion.Progress;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.SharedConstants;
@@ -150,7 +151,7 @@ public final class SeedTerrainBlending {
     }
 
     static boolean hasOwnedBlend(CompoundTag chunk) {
-        String owner = chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS)
+        String owner = chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS)
                                .getStringOr(SeedTerrainDigest.BLENDING_ATTACHMENT, "");
         try {
             return UUID.fromString(owner).toString().equals(owner);
@@ -162,7 +163,7 @@ public final class SeedTerrainBlending {
     /** Whether this chunk's blending marker belongs to the current seed epoch. */
     public static boolean ownsBlend(CompoundTag chunk, UUID epoch) {
         return chunk != null
-                && epoch.toString().equals(chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS)
+                && epoch.toString().equals(chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS)
                                 .getStringOr(SeedTerrainDigest.BLENDING_ATTACHMENT, ""));
     }
 
@@ -171,16 +172,16 @@ public final class SeedTerrainBlending {
         data.putInt("min_section", SeedTerrainDigest.BLENDING_MIN_SECTION);
         data.putInt("max_section", SeedTerrainDigest.BLENDING_MAX_SECTION);
         chunk.put(SeedTerrainDigest.BLENDING_DATA, data);
-        var attachments = chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS);
+        var attachments = chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS);
         attachments.putString(SeedTerrainDigest.BLENDING_ATTACHMENT, epoch.toString());
-        chunk.put(SeedTerrainDigest.ATTACHMENTS, attachments);
+        chunk.put(MirrorFormat.ATTACHMENTS, attachments);
     }
 
     static void removeBlend(CompoundTag chunk) {
-        var attachments = chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS);
+        var attachments = chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS);
         attachments.remove(SeedTerrainDigest.BLENDING_ATTACHMENT);
         if (attachments.isEmpty())
-            chunk.remove(SeedTerrainDigest.ATTACHMENTS);
+            chunk.remove(MirrorFormat.ATTACHMENTS);
         chunk.remove(SeedTerrainDigest.BLENDING_DATA);
     }
 }

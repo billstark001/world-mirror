@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.WorldLineage;
 import io.github.billstark001.worldmirror.legacy.LegacyVoidChunkCleanup;
+import io.github.billstark001.worldmirror.legacy.LegacySchemaTwoMetadata;
 import io.github.billstark001.worldmirror.util.FileProof;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import io.github.billstark001.worldmirror.util.WMLogger;
@@ -18,15 +19,11 @@ import java.util.regex.Pattern;
 
 /** Canonical metadata for a mirror or snapshot saved on disk. */
 public final class WorldMetadata {
-    public static final String FILE_NAME = MirrorFormat.METADATA_FILE;
-    public static final String FORMAT = MirrorFormat.FORMAT;
-    public static final int CURRENT_METADATA_SCHEMA = 2;
-    public static final int CURRENT_WORLDGEN_SCHEMA = MirrorFormat.WORLDGEN_SCHEMA;
     public static final String NORMAL_GENERATION_PRESET = "minecraft:normal";
     private static final int SEEDED_TERRAIN_REPAIR_REVISION = 3;
     private static final Pattern SETTINGS_DIGEST = Pattern.compile("[0-9a-f]{64}");
 
-    public enum Schema { MISSING, CURRENT, FUTURE, UNMANAGED, UNREADABLE }
+    public enum Schema { MISSING, LEGACY, CURRENT, FUTURE, UNMANAGED, UNREADABLE }
     public enum GenerationMode { VOID, SEEDED }
 
     record Inspection(Schema schema, WorldMetadata metadata) {}
@@ -53,8 +50,8 @@ public final class WorldMetadata {
         }
     }
 
-    public final String format = FORMAT;
-    public final int metadataSchema = CURRENT_METADATA_SCHEMA;
+    public final String format = MirrorFormat.FORMAT;
+    public final int metadataSchema = MirrorFormat.METADATA_SCHEMA;
     public String modVersion;
     public String nodeId;
     public WorldGraph.Kind kind;
@@ -94,8 +91,11 @@ public final class WorldMetadata {
             return new Inspection(Schema.UNREADABLE, null);
         try {
             Schema schema = schema(read.value());
-            return new Inspection(schema, schema == Schema.CURRENT ? fromCurrent(read.value()) : null);
-        } catch (IllegalArgumentException malformed) {
+            WorldMetadata metadata = schema == Schema.CURRENT ? decode(read.value())
+                    : schema == Schema.LEGACY                 ? LegacySchemaTwoMetadata.read(worldFolder)
+                                                              : null;
+            return new Inspection(schema, metadata);
+        } catch (IOException | IllegalArgumentException malformed) {
             return new Inspection(Schema.UNREADABLE, null);
         }
     }
@@ -107,7 +107,7 @@ public final class WorldMetadata {
             return Optional.empty();
         try {
             if (read.state() == JsonSupport.ReadState.VALID) {
-                return schema(read.value()) == Schema.CURRENT ? Optional.of(fromCurrent(read.value()))
+                return schema(read.value()) == Schema.CURRENT ? Optional.of(decode(read.value()))
                                                               : Optional.empty();
             }
             WMLogger.warnRateLimited("metadata-read-" + worldFolder, 30_000L,
@@ -120,22 +120,27 @@ public final class WorldMetadata {
     }
 
     private static JsonSupport.Document<JsonObject> readDocument(Path worldFolder) {
-        return JsonSupport.readDocument(worldFolder.resolve(FILE_NAME), JsonObject.class);
+        return JsonSupport.readDocument(worldFolder.resolve(MirrorFormat.METADATA_FILE), JsonObject.class);
     }
 
     private static Schema schema(JsonObject json) {
         String marker = string(json, "format", false);
         if (marker == null && json.has("metadataSchema"))
             return Schema.UNREADABLE;
-        if (!FORMAT.equals(marker))
+        if (!MirrorFormat.FORMAT.equals(marker))
             return Schema.UNMANAGED;
         int version = integer(json, "metadataSchema", -1);
-        if (version > CURRENT_METADATA_SCHEMA)
+        if (version > MirrorFormat.METADATA_SCHEMA)
             return Schema.FUTURE;
-        return version == CURRENT_METADATA_SCHEMA ? Schema.CURRENT : Schema.UNREADABLE;
+        if (version == 2)
+            return Schema.LEGACY;
+        return version == MirrorFormat.METADATA_SCHEMA ? Schema.CURRENT : Schema.UNREADABLE;
     }
 
-    private static WorldMetadata fromCurrent(JsonObject json) {
+    /** Decodes only the current document; released older documents have explicit legacy converters. */
+    public static WorldMetadata decode(JsonObject json) {
+        if (schema(json) != Schema.CURRENT)
+            throw new IllegalArgumentException("Unsupported mirror metadata schema");
         WorldMetadata metadata = new WorldMetadata();
         metadata.modVersion = string(json, "modVersion", false);
         metadata.nodeId = string(json, "nodeId", true);
@@ -228,7 +233,7 @@ public final class WorldMetadata {
     public boolean save(Path worldFolder) {
         try {
             validate();
-            JsonSupport.writeDocument(worldFolder.resolve(FILE_NAME), this);
+            JsonSupport.writeDocument(worldFolder.resolve(MirrorFormat.METADATA_FILE), this);
             return true;
         } catch (IOException | RuntimeException failure) {
             WMLogger.warn("World metadata save failed: " + worldFolder, failure);
@@ -237,11 +242,11 @@ public final class WorldMetadata {
     }
 
     public boolean needsWorldgenMigration() {
-        return generation.revision() < CURRENT_WORLDGEN_SCHEMA;
+        return generation.revision() < MirrorFormat.WORLDGEN_SCHEMA;
     }
 
     public boolean hasFutureWorldgenSchema() {
-        return generation.revision() > CURRENT_WORLDGEN_SCHEMA;
+        return generation.revision() > MirrorFormat.WORLDGEN_SCHEMA;
     }
 
     public boolean needsWorldgenAssetRefresh(int dataVersion, int assetRevision) {
@@ -254,8 +259,8 @@ public final class WorldMetadata {
 
     /** Marks both layers of world-generation migration as complete after a successful write. */
     public void markWorldgenCurrent(int dataVersion, int assetRevision) {
-        generation = new Generation(GenerationMode.VOID, CURRENT_WORLDGEN_SCHEMA, assetRevision, dataVersion,
-                LegacyVoidChunkCleanup.COMPLETED_REVISION);
+        generation = new Generation(GenerationMode.VOID, MirrorFormat.WORLDGEN_SCHEMA, assetRevision,
+                dataVersion, LegacyVoidChunkCleanup.COMPLETED_REVISION);
         modVersion = currentModVersion();
     }
 
@@ -263,8 +268,8 @@ public final class WorldMetadata {
             int dataVersion, String settingsDigest, UUID seedEpoch, boolean blendTerrain) {
         int cleanup = generation.mode() == GenerationMode.SEEDED ? generation.cleanupRevision()
                                                                  : SEEDED_TERRAIN_REPAIR_REVISION;
-        generation = new Generation(GenerationMode.SEEDED, CURRENT_WORLDGEN_SCHEMA, 0, dataVersion, cleanup,
-                NORMAL_GENERATION_PRESET, settingsDigest, seedEpoch, blendTerrain);
+        generation = new Generation(GenerationMode.SEEDED, MirrorFormat.WORLDGEN_SCHEMA, 0, dataVersion,
+                cleanup, NORMAL_GENERATION_PRESET, settingsDigest, seedEpoch, blendTerrain);
         modVersion = currentModVersion();
     }
 
@@ -288,7 +293,7 @@ public final class WorldMetadata {
 
     /** The live export holds the native save lease and supplies the inspected document version. */
     boolean markSyncComplete(Path worldFolder, long latestCaptureTime, FileProof.Version inspected) {
-        Path path = worldFolder.resolve(FILE_NAME);
+        Path path = worldFolder.resolve(MirrorFormat.METADATA_FILE);
         String currentModVersion = currentModVersion();
         try {
             if (latestCaptureTime <= lastSyncTime && currentModVersion.equals(modVersion)) {

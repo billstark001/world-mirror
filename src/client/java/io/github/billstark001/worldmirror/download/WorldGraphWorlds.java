@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.config.ModConfig;
 import io.github.billstark001.worldmirror.download.WorldGraph.Location;
 import io.github.billstark001.worldmirror.download.WorldGraph.Node;
@@ -144,7 +145,7 @@ public final class WorldGraphWorlds {
 
     /** Changes the parent of a verified child while the caller holds its save lease. */
     public static void changeParentOnDisk(Path folder, Node child, String parentId) throws IOException {
-        Path file = folder.resolve(WorldMetadata.FILE_NAME);
+        Path file = folder.resolve(MirrorFormat.METADATA_FILE);
         FileProof.Version stamp =
                 Files.notExists(file, LinkOption.NOFOLLOW_LINKS) ? null : FileProof.version(file);
         WorldMetadata metadata = verifyUpstreamOwner(folder, child);

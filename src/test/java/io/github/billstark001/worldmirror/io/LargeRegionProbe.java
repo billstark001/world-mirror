@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.core.EntityTracker;
 import io.github.billstark001.worldmirror.conflict.ConflictManager;
 import io.github.billstark001.worldmirror.download.WorldGraph;
@@ -76,6 +77,7 @@ public final class LargeRegionProbe {
                 "local:large-region", WorldGraph.Role.SYNC, source);
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         if (!metadata.save(world))
             throw new AssertionError("Cannot save isolated conflict metadata");
         Path directory = Files.createDirectories(ConflictManager.getConflictDir(world, Level.OVERWORLD));
@@ -91,8 +93,14 @@ public final class LargeRegionProbe {
                         chunk, writer.getChunkDataOutputStream(new ChunkPos(i % 32, i / 32)));
             }
         }
-        if (!ConflictManager.clearAllConflicts(new MirrorTarget(world, metadata.nodeId, source), true)
-                || ConflictManager.countAllConflicts(world) != 0)
+        var mirror = new MirrorTarget(world, metadata.nodeId, source);
+        var reviewed = ConflictManager.previewAll(mirror);
+        for (var dimension : reviewed.entrySet()) {
+            var outcomes = ConflictManager.resolve(mirror, dimension.getKey(), dimension.getValue(), true);
+            if (outcomes.values().stream().anyMatch(result -> result != ConflictManager.Outcome.APPLIED))
+                throw new AssertionError("Large conflict publication did not apply");
+        }
+        if (ConflictManager.countAllConflicts(world) != 0)
             throw new AssertionError("Large conflict batches remain pending");
         Path target = WorldSaveLayout.regionDirectory(world, Level.OVERWORLD).resolve("r.0.0.mca");
         int[] visited = {0};

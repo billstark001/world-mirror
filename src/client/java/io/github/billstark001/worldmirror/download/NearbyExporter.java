@@ -1,7 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.config.ModConfig;
-
 import io.github.billstark001.worldmirror.conflict.OverwriteResolver;
 import io.github.billstark001.worldmirror.core.ChunkListener;
 import io.github.billstark001.worldmirror.core.ContainerTracker;
@@ -237,6 +237,14 @@ public final class NearbyExporter {
             WorldSettingsSnapshot worldSettings) {
         try (WorldWriteLock ignored = WorldWriteLock.acquire(output)) {
             Files.createDirectories(output);
+            ChunkDatabase.initialize(output, lineage.sourceId());
+            WorldMetadata metadata = WorldMetadata.create(lineage.nodeId(),
+                    lineage.parentNodeId() == null ? WorldGraph.Kind.SNAPSHOT : WorldGraph.Kind.MIRROR,
+                    lineage.parentNodeId(), WorldGraph.Role.SNAPSHOT, lineage.sourceId());
+            metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
+                    MirrorWorldgenAssets.ASSET_REVISION);
+            if (!metadata.save(output))
+                throw new IOException("Could not publish nearby-export metadata");
             long latestCaptureTime;
             try (ChunkDatabase database = ChunkDatabase.open(output, lineage.sourceId())) {
                 ChunkExporter.ExportResult result = ChunkExporter.exportChunks(output, snapshot, entities,
@@ -261,11 +269,6 @@ public final class NearbyExporter {
                         output, worldName, spawnDimension, spawnX, spawnY, spawnZ, worldSettings)) {
                 throw new IllegalStateException("Could not create nearby-export world structure");
             }
-            WorldMetadata metadata = WorldMetadata.create(lineage.nodeId(),
-                    lineage.parentNodeId() == null ? WorldGraph.Kind.SNAPSHOT : WorldGraph.Kind.MIRROR,
-                    lineage.parentNodeId(), WorldGraph.Role.SNAPSHOT, lineage.sourceId());
-            metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
-                    MirrorWorldgenAssets.ASSET_REVISION);
             if (!metadata.markSyncComplete(output, latestCaptureTime)) {
                 notifyFailure(client);
                 return;
@@ -307,9 +310,15 @@ public final class NearbyExporter {
         }
         for (Map.Entry<ResourceKey<Level>, Map<ChunkPos, ChunkExporter.WriteStamp>> entry :
                 result.written().entrySet()) {
-            Map<ChunkPos, Long> timestamps = new HashMap<>();
-            entry.getValue().forEach((pos, stamp) -> timestamps.put(pos, stamp.capturedAtMs()));
-            if (!database.recordUpdates(entry.getKey().identifier().toString(), timestamps, "world_mirror")) {
+            Map<ChunkPos, ChunkRecord> expected = new HashMap<>();
+            Map<ChunkPos, ChunkRecord> saved = new HashMap<>();
+            entry.getValue().forEach((pos, stamp) -> {
+                if (stamp.previousIndex() != null)
+                    expected.put(pos, stamp.previousIndex());
+                saved.put(pos, stamp.savedIndex());
+            });
+            if (!database.publishVerified(entry.getKey().identifier().toString(), expected, saved)
+                            .isEmpty()) {
                 throw new SQLException("Could not commit nearby-export durability index");
             }
         }

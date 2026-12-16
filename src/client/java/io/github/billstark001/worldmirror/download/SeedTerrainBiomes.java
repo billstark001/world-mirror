@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -124,7 +125,7 @@ public final class SeedTerrainBiomes {
                 return false;
         return !hasStructures(chunk) && !chunk.contains("below_zero_retrogen")
                 && !chunk.contains("UpgradeData") && hasOnlyNativeBlending(chunk, dimension)
-                && !chunk.contains(SeedTerrainDigest.ATTACHMENTS);
+                && !chunk.contains(MirrorFormat.ATTACHMENTS);
     }
 
     private static boolean hasOnlyAir(CompoundTag section) {

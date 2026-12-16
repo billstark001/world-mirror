@@ -1,7 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
 import io.github.billstark001.worldmirror.config.ModConfig.WorldChunkOverlayColorMode;
-import io.github.billstark001.worldmirror.download.ChunkDatabase.ChunkRecord;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 
 /** Color and status policies, independent of spatial indexing and drawing APIs. */
 public final class ChunkMapStyle {

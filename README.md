@@ -1,6 +1,6 @@
 # World Mirror
 
-**Version:** 0.6.0 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3 · **Loader:** Fabric
+**Version:** 0.6.1 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4 · **Loader:** Fabric
 
 A client-side Fabric mod that mirrors the world you are playing on a multiplayer server — or even a singleplayer world — into a standard local save. As you explore, the mod captures client-visible chunk terrain, block entities, best-effort entity snapshots, and opened container contents. Choose the `Saves Folder` output mode to make the mirror appear directly in Minecraft's singleplayer world list.
 
@@ -126,7 +126,7 @@ Cache age, distance, and count settings evict only data already saved successful
 
 ### Optional Xaero integration
 
-The Xaero overlay is an optional integration: World Mirror runs normally without Xaero's World Map or the bridge. To enable it, install a matching Minecraft-version build of [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases) alongside [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map). Use bridge 0.1.2 or newer for every supported Minecraft version; bridge 0.1.0 has an Xaero version upper bound. For Minecraft 26.3, use its 26.3 bridge artifact with a 26.3 build of Xaero's World Map 1.46.2 or newer. World Mirror's Chunk Map settings control whether and how often its layer is rendered. The bridge's own Mod Menu page controls exact mixin injection and the safe tail fallback; World Mirror only supplies the chunk-status layer through the bridge API.
+The Xaero overlay is an optional integration: World Mirror runs normally without Xaero's World Map or the bridge. To enable it, install a matching Minecraft-version build of [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases) alongside [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map). Use bridge 0.2.1 or newer for every supported Minecraft version; bridge 0.1.0 has an Xaero version upper bound. For Minecraft 26.3, use its 26.3 bridge artifact with a 26.3 build of Xaero's World Map 1.46.2 or newer. World Mirror's Chunk Map settings control whether and how often its layer is rendered. The bridge's own Mod Menu page controls exact mixin injection and the safe tail fallback; World Mirror only supplies the chunk-status layer through the bridge API.
 
 The built-in map and Xaero overlay use the same live colours. Yellow means a chunk without a saved record is waiting for capture; yellow-green means a saved record already exists but a new capture is pending. Bright lime means a new in-memory capture is waiting to be saved, and light green means that an older saved record already exists while the new capture waits to be saved. After terrain and its index commit, chunks return to the green-to-blue capture-age gradient. Orange identifies sources other than `world_mirror` and `replay_import`, including registered third-party sources; it does not mean only an unknown source. Purple marks unresolved conflicts. A pending light update can also temporarily appear as waiting for capture.
 
@@ -214,14 +214,14 @@ downloaded_worlds/<mirror-name>/
 
 Minecraft's dimension layout differs by target version:
 
-| Target               | Overworld                                 | Nether                                     | End                                     | Custom dimension                  |
-| -------------------- | ----------------------------------------- | ------------------------------------------ | --------------------------------------- | --------------------------------- |
-| 1.21.11              | `<world>/`                                | `<world>/DIM-1/`                           | `<world>/DIM1/`                         | `<world>/dimensions/<ns>/<path>/` |
-| 26.1.2 / 26.2 / 26.3 | `<world>/dimensions/minecraft/overworld/` | `<world>/dimensions/minecraft/the_nether/` | `<world>/dimensions/minecraft/the_end/` | `<world>/dimensions/<ns>/<path>/` |
+| Target                      | Overworld                                 | Nether                                     | End                                     | Custom dimension                  |
+| --------------------------- | ----------------------------------------- | ------------------------------------------ | --------------------------------------- | --------------------------------- |
+| 1.21.11                     | `<world>/`                                | `<world>/DIM-1/`                           | `<world>/DIM1/`                         | `<world>/dimensions/<ns>/<path>/` |
+| 26.1.2 / 26.2 / 26.3 / 26.4 | `<world>/dimensions/minecraft/overworld/` | `<world>/dimensions/minecraft/the_nether/` | `<world>/dimensions/minecraft/the_end/` | `<world>/dimensions/<ns>/<path>/` |
 
 Each dimension directory contains the target version's `region/`, `entities/`, and `poi/` structure. World Mirror also creates the player-data and saved-data directories required by that version.
 
-Minecraft 26.1.2, 26.2, and 26.3 also use `data/minecraft/world_clocks.dat`. World Mirror generates its payload through Minecraft's `PackedClockStates` codec and automatically repairs the exact extra `data.clocks` wrapper produced by World Mirror 0.4.0. Other clock payload shapes are left untouched.
+Minecraft 26.1.2, 26.2, 26.3, and 26.4 also use `data/minecraft/world_clocks.dat`. World Mirror generates its payload through Minecraft's `PackedClockStates` codec and automatically repairs the exact extra `data.clocks` wrapper produced by World Mirror 0.4.0. Other clock payload shapes are left untouched.
 
 World Mirror checks generator contents as well as metadata when opening a mirror or starting a download. A recognized obsolete generator can be backed up and repaired with explicit confirmation, even when its metadata already says it is current. Unreadable or unrecognized generator edits are preserved and require manual review; Minecraft's data-pack safe mode does not convert an obsolete inline generator. Repair retains captured chunks, player data, other dimensions, and valid customized generators. Repeating a completed repair does not create another backup.
 
@@ -238,11 +238,11 @@ World Mirror checks generator contents as well as metadata when opening a mirror
 | `lastSyncTime`              | Unix-millisecond capture timestamp of the newest successfully saved chunk. Existing values written by older versions as export completion times are left unchanged. |
 | `generation`                | Generator mode and its worldgen, asset, and void-cleanup revisions                                                                                                  |
 
-Per-chunk dirty-check metadata is stored in `data/world_mirror.sqlite`. During the graph upgrade, World Mirror backs up old metadata, commits any legacy chunk timestamps to SQLite, then publishes metadata schema 2. It archives `mirrors.json` after publishing the graph. An open or otherwise unavailable save can be retried after it closes. Old local display names with uncertain ownership are retained as unresolved import records.
+Per-chunk dirty-check metadata is stored in `data/world_mirror.sqlite`. During the graph upgrade, World Mirror backs up old metadata and a consistent index snapshot, then publishes metadata schema 3 and SQLite index version 1 together. It archives `mirrors.json` after publishing the graph. An open or otherwise unavailable save can be retried after it closes. Old local display names with uncertain ownership are retained as unresolved import records.
 
 Configuration and metadata JSON are replaced using same-directory temporary files. A failed final metadata write leaves the export queued for retry. Compressed world-data files are staged and read back before replacement. The NBT writer rejects oversized strings and keys, and staged files are validated before they replace live files.
 
-World-file mutations hold Minecraft's `session.lock` for the entire operation. Close the target mirror before exporting into it, applying conflicts, upgrading, or copying world settings. Conflict review can be performed from the original source world while its output mirror is closed. Read-only status queries remain available when a mirror is open.
+World-file mutations hold Minecraft's `session.lock` for the entire operation. Close the target mirror before exporting into it, applying conflicts, upgrading, or copying world settings. Conflict review uses the same chunk map online and offline. From the title screen, open **World Mirror Routes**, select a mirror, then choose **Open Chunk Map**; the original server need not be reachable. The saved-data view offers a dimension list, includes custom dimensions with pending captures, and starts near a pending chunk. The map keeps its selected save and dimension while another world is active. A save that is currently open remains read-only; exit it before deciding conflicts. The map explains unavailable actions and returns to the selected world details when closed.
 
 Failed mirror exports retain only unfinished frozen revisions while the client is running, even after leaving the source world. The first retry waits 10 seconds, then the delay backs off exponentially to 15 minutes. A manual export wakes pending retries immediately. Terrain and entity updates preserve their own order within a mirror. An entity-only failure permits newer terrain to proceed, while a failed terrain revision must settle before later terrain writes to the same mirror. Other mirrors can proceed. Terrain is acknowledged after region verification and the SQLite commit. Entity acknowledgement requires separate UUID verification. Retried metadata saves retain the newest verified and indexed capture time.
 
@@ -318,12 +318,13 @@ Choose the World Mirror JAR that exactly matches your Minecraft version:
 | 26.1.2    | 25 or newer |
 | 26.2      | 25 or newer |
 | 26.3      | 25 or newer |
+| 26.4      | 25 or newer |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) 0.19.5 or newer.
 2. Install the matching [Fabric API](https://modrinth.com/mod/fabric-api).
 3. Put the World Mirror JAR for your Minecraft version in `mods/`.
 4. _(Optional)_ Install [Mod Menu](https://modrinth.com/mod/modmenu) for a title-screen settings entry.
-5. _(Optional)_ For the Xaero overlay, install a Minecraft-matched [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases). Use bridge 0.1.2 or newer for the exact Minecraft version. For Minecraft 26.3, use a 26.3 build of Xaero 1.46.2 or newer.
+5. _(Optional)_ For the Xaero overlay, install a Minecraft-matched [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases). Use bridge 0.2.1 or newer for the exact Minecraft version. For Minecraft 26.3, use a 26.3 build of Xaero 1.46.2 or newer.
 
 Cloth Config and SQLite JDBC are bundled in the World Mirror JAR. LibGui is not used and does not need to be installed.
 
@@ -365,7 +366,7 @@ Maintainers should read [CONTRIBUTING.md](CONTRIBUTING.md), especially the proje
 ./gradlew buildAll
 ```
 
-This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Each target uses `libs/xaero-world-map-bridge-<minecraft>.jar`. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; `buildAll` and IDEA synchronization run the same metadata check automatically.
+This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, 26.3, and 26.4. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Gradle resolves the matching Xaero World Map Bridge from Modrinth Maven using the fixed `${xaero_bridge_version}+<minecraft>-fabric` version and the target's pinned SHA-256; no bridge JAR is stored in this repository. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; compilation, `buildAll`, and IDEA synchronization run the same digest and metadata checks. Local development and CI use the normal Gradle dependency cache. `--offline` requires the matching artifact to be cached already.
 
 ### Source and target layout
 
@@ -379,17 +380,17 @@ Loom compiles `main` against common Minecraft classes and compiles the client an
 
 - `src/test/java`: game-dependent regressions compiled and run on each target.
 
-Manifold resolves `#if MC_VERSION` branches inside javac. The value is `major * 10000 + minor * 100 + patch`: 12111, 260102, 260200, and 260300 for the current targets. The processor is a build dependency and is not bundled or required at runtime. Use the Manifold IDE plugin for directive-aware editing and delegate compilation to Gradle. Published source JARs contain the selected target's resolved branches, preserving debug line positions; the 1.21.11 sources are then remapped by Loom, just as before.
+Manifold resolves `#if MC_VERSION` branches inside javac. The value is `major * 10000 + minor * 100 + patch`: 12111, 260102, 260200, 260300, and 260400 for the current targets. The processor is a build dependency and is not bundled or required at runtime. Use the Manifold IDE plugin for directive-aware editing and delegate compilation to Gradle. Published source JARs contain the selected target's resolved branches, preserving debug line positions; the 1.21.11 sources are then remapped by Loom, just as before.
 
 `./gradlew collectArtifacts` runs `buildAll`, verifies entrypoints, Mixins, runtime metadata, bundled dependencies and bytecode levels, then collects only the configured binary JARs into `build/distributions`. `writeTargetManifest` writes the same matrix and exact artifact paths to `build/target-manifest.json` for scripts and CI.
 
-For a Modrinth upload, build all targets and collect only the four distributable JARs in the generated root `build/modrinth` directory:
+For a Modrinth upload, build all targets and collect only the current distributable JARs in the generated root `build/modrinth` directory:
 
 ```powershell
 .\scripts\build-modrinth.ps1
 ```
 
-Use `-SkipBuild` only when the current version's four JARs have already been built.
+Use `-SkipBuild` only when the current version's target JARs have already been built.
 
 ### Development run configurations
 
@@ -416,7 +417,7 @@ For a World Mirror-only startup smoke test, use an empty, separate run directory
 .\gradlew.bat :versions:fabric-26.3:runClient "-PworldMirrorRunDir=build/smoke/26.3"
 ```
 
-Leave `xaeroIntegration` unset and keep that directory's `mods` folder empty. Repeat for all four targets. This verifies actual absence of Xaero and the bridge, separately from integration testing. `worldMirrorRunDir` also applies to generated IDEA clients.
+Leave `xaeroIntegration` unset and keep that directory's `mods` folder empty. Repeat for all supported targets. This verifies actual absence of Xaero and the bridge, separately from integration testing. `worldMirrorRunDir` also applies to generated IDEA clients.
 
 Reloading the Gradle project refreshes the configurations automatically. They can also be rebuilt from a terminal:
 
@@ -427,7 +428,7 @@ Reloading the Gradle project refreshes the configurations automatically. They ca
 Before regeneration, this removes the old generated configurations, including entries belonging to deleted targets. When adding or removing a Minecraft target:
 
 1. Update `gradle/targets.gradle`, including the numeric preprocessor version.
-2. Adjust API branches, supply the matching bridge JAR, and update the supported-version documentation.
+2. Adjust API branches, pin the matching published bridge artifact's SHA-256, and update the supported-version documentation.
 3. Run `collectArtifacts` and the relevant client smoke checks.
 4. Reload the Gradle project, or run `syncIdeaRunConfigurations`.
 
@@ -442,3 +443,5 @@ Contributor-facing architecture, durability, logging, and file-recovery guidance
 ## License
 
 MIT
+
+Current storage uses metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to migrate metadata and the index together; keep the paired backup when downgrading. SQLite commits use the main database file (DELETE journal mode, FULL synchronization). Use Toolkit 0.1.3 or newer. This release migrates formats and hardens existing save and approval paths; player edit tracking and persistent rejection behavior are not enabled. See [the persistence contract](DATABASE.md).

@@ -136,7 +136,13 @@ public final class WorldRelationshipView extends AbstractWidget {
 
     @Override
 #if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        int mx = graphics.mouseX();
+        int my = graphics.mouseY();
+#else
     protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+#endif
         var font = Minecraft.getInstance().font;
         drawWidget(graphics::fill,
                 (text, x, y, color)

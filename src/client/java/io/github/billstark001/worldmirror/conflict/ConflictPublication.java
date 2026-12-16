@@ -2,185 +2,191 @@ package io.github.billstark001.worldmirror.conflict;
 
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
-import io.github.billstark001.worldmirror.format.ChunkIndexStore;
-import io.github.billstark001.worldmirror.format.ChunkUpdate;
-import io.github.billstark001.worldmirror.format.ChunkUpdatePolicy;
-import io.github.billstark001.worldmirror.io.AnvilReader;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
+import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
 import io.github.billstark001.worldmirror.io.MirrorTarget;
-import io.github.billstark001.worldmirror.io.SeedCaptureReceipt;
 import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
+import io.github.billstark001.worldmirror.io.WorldSaveLayout;
 import io.github.billstark001.worldmirror.legacy.LegacyBlockEntityRepair;
-import io.github.billstark001.worldmirror.util.WMLogger;
-import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
-/** Applies a frozen conflict with its index receipt under the native save lease. */
+/** Applies the exact reviewed candidate and recovers only its persisted before/after states. */
 final class ConflictPublication {
     private ConflictPublication() {}
 
-    record Publication(Map<ChunkPos, CompoundTag> chunks, Map<ChunkPos, SeedCaptureReceipt.Receipt> receipts,
-            Set<ChunkPos> rejected) {}
+    record Prepared(ConflictManager.Outcome outcome, CompoundTag physical, CaptureReceipt receipt,
+            ChunkRecord expected, ChunkRecord next, boolean publish) {}
 
-    static Publication prepare(MirrorTarget mirror, Map<ChunkPos, CompoundTag> snapshot) {
-        var publication = new Publication(new HashMap<>(), new HashMap<>(), new HashSet<>());
-        snapshot.forEach((pos, raw) -> {
-            try {
-                prepareChunk(mirror, publication, pos, raw);
-            } catch (IOException | RuntimeException failure) {
-                publication.rejected().add(pos);
-                WMLogger.warnRateLimited("invalid-conflict:" + mirror.folder(), 30_000L,
-                        "Cannot publish pending terrain world=" + mirror.folder() + " chunk=" + pos, failure);
-            }
-        });
-        return publication;
+    private static Prepared decision(ConflictManager.Outcome outcome) {
+        return new Prepared(outcome, null, null, null, null, false);
     }
 
-    private static void prepareChunk(
-            MirrorTarget mirror, Publication publication, ChunkPos pos, CompoundTag raw) throws IOException {
-        var receipt = SeedCaptureReceipt.read(raw, mirror.nodeId());
-        if (receipt == null && SeedCaptureReceipt.hasReceipt(raw))
-            throw new IOException("Conflict has an invalid or foreign capture receipt");
-        TerrainChunkNbt.requireCoordinates(raw, pos);
-        if ((receipt != null || raw.contains("DataVersion")) && !TerrainChunkNbt.hasSupportedDataVersion(raw))
-            throw new IOException("Conflict has an unsupported terrain version");
-        var cleaned = LegacyBlockEntityRepair.sanitizedSavedCapture(raw, pos);
+    static CaptureReceipt.Scope scope(MirrorTarget mirror, ResourceKey<Level> dimension, ChunkPos pos) {
+        return new CaptureReceipt.Scope(mirror.nodeId(), mirror.sourceId(), dimension.identifier().toString(),
+                pos.getRegionX() * 32 + pos.getRegionLocalX(), pos.getRegionZ() * 32 + pos.getRegionLocalZ());
+    }
+
+    static CaptureReceipt readReceipt(CompoundTag raw, CaptureReceipt.Scope scope) throws IOException {
+        TerrainChunkNbt.requireCoordinates(raw, new ChunkPos(scope.x(), scope.z()));
+        if ((ChunkCaptureReceipt.hasReceipt(raw) || raw.contains("DataVersion"))
+                && !TerrainChunkNbt.hasSupportedDataVersion(raw))
+            throw new IOException("Pending terrain has an unsupported data version");
+        if (!ChunkCaptureReceipt.hasReceipt(raw))
+            return null;
+        if (!ChunkCaptureReceipt.hasLegacyReceipt(raw))
+            return ChunkCaptureReceipt.read(raw, scope);
+        var legacy = ChunkCaptureReceipt.readLegacy(raw, scope.node());
+        return new CaptureReceipt(scope, legacy.source(), legacy.time(), null, null, null);
+    }
+
+    static Prepared prepare(MirrorTarget mirror, ResourceKey<Level> dimension, ChunkPos pos,
+            ConflictManager.ReviewedChunk reviewed, CompoundTag incoming, CompoundTag local, ChunkRecord row,
+            boolean overwrite) throws IOException {
+        var scope = scope(mirror, dimension, pos);
+        if (local != null
+                && local.getIntOr("DataVersion", 0)
+                        > net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version())
+            throw new IOException("Local terrain belongs to a newer Minecraft version");
+        var receipt = readReceipt(incoming, scope);
+        if (!Objects.equals(reviewed.incomingDigest(), ChunkCaptureReceipt.payloadDigest(incoming))
+                || !Objects.equals(reviewed.receipt(), receipt))
+            return decision(ConflictManager.Outcome.CHANGED_SINCE_PREVIEW);
+        if (receipt != null && receipt.approvedBefore() != null)
+            throw new IOException("Pending input contains an installation approval");
+        var sanitized = LegacyBlockEntityRepair.sanitizedSavedCapture(incoming, pos);
+        // The batch already owns this detached payload. Only receipt replacement needs another copy.
+        var plain = receipt == null ? sanitized : ChunkCaptureReceipt.withoutReceipt(sanitized);
+        if (receipt != null)
+            ChunkCaptureReceipt.write(plain, receipt);
+        if (overwrite && installedMatches(local, plain, scope, receipt)) {
+            var recovered = recover(pos, local, row, receipt, reviewed);
+            if (recovered != null)
+                return recovered;
+        }
+        String localDigest = local == null ? null : ChunkCaptureReceipt.payloadDigest(local);
+        if (!Objects.equals(reviewed.previousIndex(), row)
+                || !Objects.equals(reviewed.targetDigest(), localDigest))
+            return decision(ConflictManager.Outcome.CHANGED_SINCE_PREVIEW);
+        if (!overwrite)
+            return decision(ConflictManager.Outcome.KEPT_LOCAL);
         if (receipt != null) {
-            if (!TerrainChunkNbt.coordinatesMatch(raw, pos))
-                throw new IOException("Conflict receipt is missing terrain coordinates");
-            if (cleaned != raw)
-                SeedCaptureReceipt.write(cleaned, mirror.nodeId(), receipt);
-            publication.receipts().put(pos, receipt);
+            var approved = new CaptureReceipt(scope, receipt.source(), receipt.time(), receipt.editRevision(),
+                    receipt.input(), new CaptureReceipt.Approval(row, localDigest));
+            ChunkCaptureReceipt.write(plain, approved);
         }
-        publication.chunks().put(pos, cleaned);
+        var next =
+                receipt == null ? null : receipt.indexRecord(ChunkCaptureReceipt.payloadDigest(plain), null);
+        return new Prepared(ConflictManager.Outcome.APPLIED, plain, receipt, row, next, true);
     }
 
-    static Set<ChunkPos> write(MirrorTarget mirror, ConflictManager.ConflictRegion region, Path target,
-            Publication publication) throws IOException {
+    private static boolean installedMatches(
+            CompoundTag local, CompoundTag plain, CaptureReceipt.Scope scope, CaptureReceipt receipt) {
+        if (local == null)
+            return false;
+        if (receipt == null)
+            return !ChunkCaptureReceipt.hasReceipt(local) && local.equals(plain);
+        if (ChunkCaptureReceipt.hasLegacyReceipt(local))
+            return false;
         try {
-            if (publication.chunks().isEmpty())
-                return publication.rejected();
-            if (publication.receipts().isEmpty())
-                return publish(mirror, region, target, publication, null);
-            try (var db = ChunkDatabase.open(mirror.folder(), mirror.sourceId())) {
-                db.syncCommits();
-                return publish(mirror, region, target, publication, db);
-            }
-        } catch (SQLException failure) {
-            throw new IOException("Cannot verify the conflict publication index", failure);
+            return ChunkCaptureReceipt.sameAttachment(local, plain, scope);
+        } catch (IllegalArgumentException differentProof) {
+            return false;
         }
     }
 
-    private static Set<ChunkPos> publish(MirrorTarget mirror, ConflictManager.ConflictRegion region,
-            Path target, Publication publication, ChunkDatabase db) throws IOException, SQLException {
+    private static Prepared recover(ChunkPos pos, CompoundTag local, ChunkRecord row, CaptureReceipt pending,
+            ConflictManager.ReviewedChunk reviewed) {
+        if (pending == null) {
+            if (!Objects.equals(row, reviewed.previousIndex()))
+                return decision(ConflictManager.Outcome.CHANGED_SINCE_PREVIEW);
+            return new Prepared(ConflictManager.Outcome.APPLIED, null, null, row, null, true);
+        }
+        var installed = ChunkCaptureReceipt.read(local, pending.scope());
+        String actualProof = ChunkCaptureReceipt.payloadDigest(local);
+        if (installed.represents(row, actualProof))
+            return new Prepared(ConflictManager.Outcome.APPLIED, null, pending, row, row, true);
+        if (installed.approvedBefore() == null)
+            return null;
+        if (!Objects.equals(row, installed.approvedBefore().previousIndex())) {
+            // A fresh exact preview may grant new authority; the interrupted approval cannot.
+            return Objects.equals(reviewed.previousIndex(), row)
+                            && Objects.equals(reviewed.targetDigest(), actualProof)
+                    ? null
+                    : decision(ConflictManager.Outcome.CHANGED_SINCE_PREVIEW);
+        }
+        return new Prepared(ConflictManager.Outcome.APPLIED, null, pending, row,
+                installed.indexRecord(actualProof, null), true);
+    }
+
+    static Map<ChunkPos, ConflictManager.Outcome> publish(MirrorTarget mirror,
+            ConflictManager.ConflictRegion region, Map<ChunkPos, Prepared> prepared, ChunkDatabase db)
+            throws IOException, SQLException {
         Map<ChunkPos, CompoundTag> physical = new HashMap<>();
-        Set<ChunkPos> protectedPositions = new HashSet<>(publication.rejected());
-        var dim = region.dimension().identifier().toString();
-        Map<ChunkPos, ChunkDatabase.ChunkRecord> rows = new HashMap<>();
-        if (db != null)
-            for (var row : db.queryRegion(dim, region.x(), region.z()))
-                rows.put(new ChunkPos(row.x(), row.z()), row);
-        Map<String, Integer> priorities = db == null ? Map.of() : db.sourcePriorities(dim);
-        long latestCaptureTime = 0;
-        try (var reader = AnvilReader.open(target, region.x(), region.z())) {
-            for (var entry : publication.chunks().entrySet()) {
-                var pos = entry.getKey();
-                var receipt = publication.receipts().get(pos);
-                var row = rows.get(pos);
-                var saved = reader.read(pos);
-                if (blocked(saved, entry.getValue(), receipt, row, priorities, dim)) {
-                    protectedPositions.add(pos);
-                    continue;
-                }
-                if (receipt != null && receipt.source().equals("world_mirror"))
-                    latestCaptureTime = Math.max(latestCaptureTime, receipt.time());
-                if (receipt != null && row != null && matches(row, receipt))
-                    continue; // A committed publication can be retired after a native resave.
-                if (!entry.getValue().equals(saved))
-                    physical.put(pos, entry.getValue());
-            }
-        }
-        publication.receipts().keySet().removeAll(protectedPositions);
-        publication.receipts().entrySet().removeIf(entry -> {
-            var row = rows.get(entry.getKey());
-            return row != null && matches(row, entry.getValue());
+        prepared.forEach((pos, action) -> {
+            if (action.physical() != null)
+                physical.put(pos, action.physical());
         });
-        McaWriteSupport.writeChunks(target, region.dimension(), physical);
-        if (db != null)
-            publishIndex(db, region, publication.receipts());
-        if (latestCaptureTime > 0)
-            publishSyncTime(mirror, latestCaptureTime);
-        if (!protectedPositions.isEmpty())
-            WMLogger.warnRateLimited("protected-conflicts:" + region.file(), 30_000L,
-                    "Retained conflicting captures where publication could not be verified file="
-                            + region.file() + " chunks=" + protectedPositions.size());
-        return protectedPositions;
+        var file = WorldSaveLayout.regionDirectory(mirror.folder(), region.dimension())
+                           .resolve(region.file().getFileName());
+        McaWriteSupport.writeChunks(file, region.dimension(), physical);
+        long completedAt = System.currentTimeMillis();
+        Map<ChunkPos, ChunkRecord> expected = new HashMap<>();
+        Map<ChunkPos, ChunkRecord> saved = new HashMap<>();
+        Map<ChunkPos, ConflictManager.Outcome> results = new HashMap<>();
+        prepared.forEach((pos, action) -> {
+            results.put(pos, action.outcome());
+            if (!action.publish())
+                return;
+            if (action.expected() != null)
+                expected.put(pos, action.expected());
+            saved.put(pos,
+                    action.physical() != null && action.next() != null
+                            ? completion(action.next(), completedAt)
+                            : action.next());
+        });
+        if (!saved.isEmpty()) {
+            var failed = db.publishVerified(region.dimension().identifier().toString(), expected, saved);
+            failed.forEach(pos -> results.put(pos, ConflictManager.Outcome.CHANGED_SINCE_PREVIEW));
+        }
+        CaptureReceipt latest = null;
+        for (var entry : prepared.entrySet()) {
+            var receipt = entry.getValue().receipt();
+            if (results.get(entry.getKey()) == ConflictManager.Outcome.APPLIED && receipt != null
+                    && "world_mirror".equals(receipt.source())
+                    && (latest == null || receipt.time() > latest.time()))
+                latest = receipt;
+        }
+        syncTime(mirror, latest);
+        return results;
     }
 
-    private static void publishSyncTime(MirrorTarget mirror, long latestCaptureTime) throws IOException {
+    private static ChunkRecord completion(ChunkRecord row, long completedAt) {
+        return new ChunkRecord(row.x(), row.z(), row.updateTime(), row.updateSource(), row.editRevision(),
+                row.payloadDigest(), completedAt, row.baseOrigin(), row.baseSource(), row.baseTime(),
+                row.baseDigest());
+    }
+
+    private static void syncTime(MirrorTarget mirror, CaptureReceipt receipt) throws IOException {
+        if (receipt == null || !"world_mirror".equals(receipt.source()))
+            return;
         var metadata =
                 WorldMetadata.loadIfPresent(mirror.folder())
+                        .filter(mirror::matches)
                         .orElseThrow(
-                                ()
-                                        -> new IOException(
-                                                "Cannot read mirror metadata after conflict publication"));
-        if (latestCaptureTime > metadata.lastSyncTime
-                && !metadata.markSyncComplete(mirror.folder(), latestCaptureTime))
-            throw new IOException("Cannot record the applied conflict capture time");
-    }
-
-    private static boolean blocked(CompoundTag saved, CompoundTag incoming,
-            SeedCaptureReceipt.Receipt receipt, ChunkDatabase.ChunkRecord row,
-            Map<String, Integer> priorities, String dim) {
-        if (saved != null
-                && saved.getIntOr("DataVersion", 0)
-                        > SharedConstants.getCurrentVersion().dataVersion().version())
-            return true;
-        if (receipt == null || row == null)
-            return false;
-        if (matches(row, receipt))
-            return saved == null
-                    || (!incoming.equals(saved) && !SeedCaptureReceipt.sameAttachment(saved, incoming));
-        var coordinate = new ChunkIndexStore.ChunkCoordinate(row.x(), row.z());
-        var update = new ChunkUpdate(dim, coordinate, receipt.time(), receipt.source());
-        var existing =
-                new ChunkIndexStore.ChunkRecord(row.x(), row.z(), row.updateTime(), row.updateSource());
-        return ChunkUpdatePolicy.assess(update, existing, priorities)
-                != ChunkUpdatePolicy.IndexStatus.ELIGIBLE;
-    }
-
-    private static void publishIndex(ChunkDatabase db, ConflictManager.ConflictRegion region,
-            Map<ChunkPos, SeedCaptureReceipt.Receipt> receipts) throws IOException, SQLException {
-        if (receipts.isEmpty())
-            return;
-        var dim = region.dimension().identifier().toString();
-        Map<String, Map<ChunkPos, Long>> bySource = new HashMap<>();
-        receipts.forEach((pos, receipt)
-                                 -> bySource.computeIfAbsent(receipt.source(), ignored -> new HashMap<>())
-                                         .put(pos, receipt.time()));
-        for (var entry : bySource.entrySet())
-            if (!db.recordUpdates(dim, entry.getValue(), entry.getKey()))
-                throw new IOException("Cannot publish the applied conflict to the chunk index");
-        int matched = 0;
-        for (var row : db.queryRegion(dim, region.x(), region.z())) {
-            var receipt = receipts.get(new ChunkPos(row.x(), row.z()));
-            if (receipt != null && matches(row, receipt))
-                matched++;
-        }
-        if (matched != receipts.size())
-            throw new IOException("Could not verify all applied captures in the chunk index");
-    }
-
-    private static boolean matches(ChunkDatabase.ChunkRecord row, SeedCaptureReceipt.Receipt receipt) {
-        return row.updateTime() == receipt.time() && row.updateSource().equals(receipt.source());
+                                () -> new IOException("Mirror metadata changed during conflict publication"));
+        if (receipt.time() > metadata.lastSyncTime
+                && !metadata.markSyncComplete(mirror.folder(), receipt.time()))
+            throw new IOException("Cannot record the installed conflict capture time");
     }
 }

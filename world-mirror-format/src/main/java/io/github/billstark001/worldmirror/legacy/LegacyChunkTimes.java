@@ -1,6 +1,7 @@
 package io.github.billstark001.worldmirror.legacy;
 
 import io.github.billstark001.worldmirror.format.internal.JdbcTransaction;
+import io.github.billstark001.worldmirror.format.internal.ChunkIndexSchema;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -14,6 +15,10 @@ public final class LegacyChunkTimes {
     /** Imports v0 JSON timestamps without replacing rows already present in SQLite. */
     public static int importInto(Connection connection, String sourceId, Map<String, Long> legacyTimes)
             throws SQLException {
+        if (sourceId == null || sourceId.isBlank() || sourceId.chars().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("Invalid legacy index namespace");
+        ChunkIndexSchema.requireCurrent(connection);
+        ChunkIndexSchema.requireDurable(connection);
         if (legacyTimes == null || legacyTimes.isEmpty())
             return 0;
         int[] count = {0};
@@ -23,7 +28,7 @@ public final class LegacyChunkTimes {
                          + "VALUES (?, ?, ?, ?, ?, 'world_mirror')")) {
                 for (Map.Entry<String, Long> entry : legacyTimes.entrySet()) {
                     String key = entry.getKey();
-                    if (key == null || entry.getValue() == null)
+                    if (key == null || entry.getValue() == null || entry.getValue() < 0)
                         continue;
                     int separator = key.lastIndexOf('|');
                     if (separator < 0)

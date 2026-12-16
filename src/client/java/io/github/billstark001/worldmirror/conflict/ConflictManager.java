@@ -4,9 +4,11 @@ import io.github.billstark001.worldmirror.io.WorldSaveLayout;
 import io.github.billstark001.worldmirror.io.AnvilReader;
 import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
-import io.github.billstark001.worldmirror.io.WorldWriteLock;
 import io.github.billstark001.worldmirror.io.MirrorTarget;
-import io.github.billstark001.worldmirror.io.SeedCaptureReceipt;
+import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
+import io.github.billstark001.worldmirror.download.WorldMetadata;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.util.FileProof;
 import io.github.billstark001.worldmirror.util.WMLogger;
 import net.minecraft.core.registries.Registries;
@@ -39,8 +41,8 @@ import java.util.stream.Stream;
  * Persists incoming manual conflicts under {@code conflict_chunks/}, using the
  * classic region/DIM-1/DIM1/dimensions layout on every Minecraft target.
  * Vanilla region I/O preserves oversized chunks stored in external .mcc files.
- * Applying a conflict releases its source lock before acquiring the world lock;
- * only unchanged incoming entries are removed after the world write is verified.
+ * Review and application inspect terrain and index under the native save lease.
+ * Pending readers close before writes; only unchanged incoming entries are retired.
  */
 public final class ConflictManager {
     static final String CONFLICT_ROOT = "conflict_chunks";
@@ -87,9 +89,14 @@ public final class ConflictManager {
         var file = region.file();
         Set<ChunkPos> verified = new HashSet<>();
         try {
+            for (var entry : incoming.entrySet()) {
+                if (entry.getValue() == null || entry.getValue().sizeInBytes() > SNAPSHOT_BYTES)
+                    throw new IOException(
+                            "Pending chunk exceeds the review memory budget: " + entry.getKey());
+            }
             FileProof.requirePlainPath(worldFolder, file);
             synchronized (McaWriteSupport.lockFor(file)) {
-                var changed = changedPending(region, incoming, nodeId, verified);
+                var changed = changedPending(worldFolder, region, incoming, nodeId, verified);
                 McaWriteSupport.writeChunks(file, dimension, changed);
                 verified.addAll(changed.keySet());
             }
@@ -100,18 +107,20 @@ public final class ConflictManager {
         return verified;
     }
 
-    private static Map<ChunkPos, CompoundTag> changedPending(ConflictRegion region,
+    private static Map<ChunkPos, CompoundTag> changedPending(Path world, ConflictRegion region,
             Map<ChunkPos, CompoundTag> incoming, String nodeId, Set<ChunkPos> verified) throws IOException {
         Map<ChunkPos, CompoundTag> changed = new HashMap<>();
         try (var reader = AnvilReader.open(region.file(), region.x(), region.z())) {
             for (var entry : incoming.entrySet())
-                stagePending(region, nodeId, reader, entry.getKey(), entry.getValue(), changed, verified);
+                stagePending(
+                        world, region, nodeId, reader, entry.getKey(), entry.getValue(), changed, verified);
         }
         return changed;
     }
 
-    private static void stagePending(ConflictRegion region, String nodeId, AnvilReader.Reader reader,
-            ChunkPos pos, CompoundTag incoming, Map<ChunkPos, CompoundTag> changed, Set<ChunkPos> verified) {
+    private static void stagePending(Path world, ConflictRegion region, String nodeId,
+            AnvilReader.Reader reader, ChunkPos pos, CompoundTag incoming, Map<ChunkPos, CompoundTag> changed,
+            Set<ChunkPos> verified) {
         try {
             if (pos.getRegionX() != region.x() || pos.getRegionZ() != region.z())
                 throw new IOException("Pending captures span multiple region files");
@@ -120,7 +129,7 @@ public final class ConflictManager {
                     && (!TerrainChunkNbt.coordinatesMatch(incoming, pos)
                             || !TerrainChunkNbt.hasSupportedDataVersion(incoming)))
                 throw new IOException("Pending capture has invalid terrain coordinates or version");
-            if (needsPendingWrite(reader.read(pos), incoming, nodeId)) {
+            if (needsPendingWrite(reader.read(pos), incoming, nodeId, world, region.dimension(), pos)) {
                 changed.put(pos, incoming);
             } else {
                 verified.add(pos);
@@ -131,30 +140,34 @@ public final class ConflictManager {
         }
     }
 
-    private static boolean needsPendingWrite(CompoundTag existing, CompoundTag incoming, String nodeId)
-            throws IOException {
+    private static boolean needsPendingWrite(CompoundTag existing, CompoundTag incoming, String nodeId,
+            Path world, ResourceKey<Level> dimension, ChunkPos pos) throws IOException {
         if (nodeId == null) {
-            if (SeedCaptureReceipt.hasReceipt(incoming)
-                    || (existing != null && SeedCaptureReceipt.hasReceipt(existing)))
-                throw new IOException("A capture receipt requires its mirror node for verification");
+            if (ChunkCaptureReceipt.hasReceipt(incoming)
+                    || (existing != null && ChunkCaptureReceipt.hasReceipt(existing)))
+                throw new IOException("A capture receipt requires its verified mirror identity");
             return existing == null || !TerrainChunkNbt.equivalent(existing, incoming);
         }
-        var next = SeedCaptureReceipt.read(incoming, nodeId);
+        var metadata =
+                WorldMetadata.loadIfPresent(world)
+                        .filter(value -> nodeId.equals(value.nodeId))
+                        .orElseThrow(() -> new IOException("Pending capture mirror identity is unavailable"));
+        var scope = ChunkCaptureReceipt.scope(metadata, dimension.identifier().toString(), pos);
+        var next = ConflictPublication.readReceipt(incoming, scope);
         if (next == null)
             throw new IOException("Incoming conflict is missing its capture receipt");
+        if (next.approvedBefore() != null)
+            throw new IOException("Pending input cannot contain an installation approval");
         if (existing == null)
             return true;
-        var prior = SeedCaptureReceipt.read(existing, nodeId);
-        if (prior == null) {
-            if (SeedCaptureReceipt.hasReceipt(existing))
-                throw new IOException("Pending conflict has an invalid or foreign capture receipt");
+        var prior = ConflictPublication.readReceipt(existing, scope);
+        if (prior == null)
             return true;
-        }
         if (!prior.source().equals(next.source()))
             throw new IOException("Pending conflict belongs to another capture source");
         return prior.time() < next.time()
-                && !TerrainChunkNbt.equivalent(SeedCaptureReceipt.withoutReceipt(existing),
-                        SeedCaptureReceipt.withoutReceipt(incoming));
+                && !TerrainChunkNbt.equivalent(ChunkCaptureReceipt.withoutReceipt(existing),
+                        ChunkCaptureReceipt.withoutReceipt(incoming));
     }
 
     /** Whether the region header contains a pending entry, including an external payload. */
@@ -174,6 +187,14 @@ public final class ConflictManager {
         return result;
     }
 
+    /** Lists dimensions that have pending region files, without decoding terrain. */
+    public static Set<ResourceKey<Level>> listDimensions(Path worldFolder) throws IOException {
+        Path root = worldFolder.resolve(CONFLICT_ROOT);
+        Set<ResourceKey<Level>> result = new HashSet<>();
+        for (var region : findRegions(root, root, null)) result.add(region.dimension());
+        return Set.copyOf(result);
+    }
+
     /** Counts pending entries across dimensions without decoding their NBT payloads. */
     public static int countAllConflicts(Path worldFolder) throws IOException {
         Path root = worldFolder.resolve(CONFLICT_ROOT);
@@ -182,102 +203,41 @@ public final class ConflictManager {
         return count;
     }
 
-    /**
-     * Applies a frozen incoming version, or discards the pending entry when
-     * overwrite is false. Failed writes and newer conflicts remain available.
-     */
-    public static boolean resolveConflict(
-            MirrorTarget target, ChunkPos pos, ResourceKey<Level> dimension, boolean overwrite) {
-        Path worldFolder = target.folder();
-        ConflictRegion region = regionFor(worldFolder, pos, dimension);
-        synchronized (resolutionLock(region)) {
-            try {
-                target.requireCurrent();
-                if (overwrite)
-                    return applySnapshot(target, region, readSnapshot(region, Set.of(pos)));
-                else
-                    removeEntries(region, Set.of(pos), null);
-                return true;
-            } catch (Exception error) {
-                WMLogger.warn("Conflict resolution failed chunk=" + pos + " overwrite=" + overwrite, error);
-                return false;
-            }
-        }
+    public enum Outcome { APPLIED, KEPT_LOCAL, CHANGED_SINCE_PREVIEW, RETRY }
+
+    public record ReviewedChunk(
+            ChunkRecord previousIndex, String targetDigest, String incomingDigest, CaptureReceipt receipt) {}
+
+    public static Map<ChunkPos, ReviewedChunk> preview(
+            MirrorTarget target, ResourceKey<Level> dimension, Set<ChunkPos> selected) throws IOException {
+        return ConflictResolution.preview(target, dimension, selected);
     }
 
-    /**
-     * Applies conflicts in memory-bounded batches, retaining each batch until its
-     * copied chunks verify. Versions arriving after their batch was read, and new
-     * coordinates added during the operation, remain pending.
-     */
-    public static boolean clearAllConflicts(MirrorTarget target, boolean overwrite) throws IOException {
+    public static Map<ResourceKey<Level>, Map<ChunkPos, ReviewedChunk>> previewAll(MirrorTarget target)
+            throws IOException {
         target.requireCurrent();
-        Path worldFolder = target.folder();
-        boolean success = true;
-        Path root = worldFolder.resolve(CONFLICT_ROOT);
-        for (ConflictRegion region : findRegions(root, root, null)) {
-            synchronized (resolutionLock(region)) {
-                try {
-                    if (overwrite)
-                        success &= applyRegion(target, region);
-                    else
-                        removeEntries(region, listCoordinates(region), null);
-                } catch (Exception error) {
-                    success = false;
-                    WMLogger.warn("Conflict region cleanup failed file=" + region.file()
-                                    + " overwrite=" + overwrite + "; remaining entries retained",
-                            error);
-                }
-            }
-        }
-        deleteEmptyDirectories(root);
-        return success;
+        Map<ResourceKey<Level>, Set<ChunkPos>> selected = new HashMap<>();
+        Path root = target.folder().resolve(CONFLICT_ROOT);
+        for (var region : findRegions(root, root, null))
+            selected.computeIfAbsent(region.dimension(), ignored -> new HashSet<>())
+                    .addAll(listCoordinates(region));
+        Map<ResourceKey<Level>, Map<ChunkPos, ReviewedChunk>> result = new HashMap<>();
+        for (var entry : selected.entrySet())
+            result.put(entry.getKey(), preview(target, entry.getKey(), entry.getValue()));
+        return Map.copyOf(result);
     }
 
-    private static boolean applyRegion(MirrorTarget target, ConflictRegion region) throws IOException {
-        Set<ChunkPos> pending = new HashSet<>(listCoordinates(region));
-        boolean success = true;
-        while (!pending.isEmpty()) {
-            Map<ChunkPos, CompoundTag> batch = readSnapshot(region, pending);
-            if (batch.isEmpty())
-                break;
-            success &= applySnapshot(target, region, batch);
-            // Attempt each initial coordinate once without chasing newer arrivals.
-            pending.removeAll(batch.keySet());
-        }
-        return success;
+    public static Map<ChunkPos, Outcome> resolve(MirrorTarget target, ResourceKey<Level> dimension,
+            Map<ChunkPos, ReviewedChunk> reviewed, boolean overwrite) {
+        return ConflictResolution.resolve(target, dimension, reviewed, overwrite);
     }
 
-    private static Object resolutionLock(ConflictRegion region) {
-        // These decision locks are separate from file locks: exporters never
-        // acquire one, so waiting for a world file cannot form a lock cycle.
+    static Object resolutionLock(ConflictRegion region) {
         int hash = region.file().toAbsolutePath().normalize().hashCode();
         return RESOLUTION_LOCKS[Math.floorMod(hash, RESOLUTION_LOCKS.length)];
     }
 
-    private static boolean applySnapshot(MirrorTarget mirror, ConflictRegion region,
-            Map<ChunkPos, CompoundTag> snapshot) throws IOException {
-        if (snapshot.isEmpty())
-            return true;
-        Path worldFolder = mirror.folder();
-        Path target = WorldSaveLayout.regionDirectory(worldFolder, region.dimension())
-                              .resolve(region.file().getFileName());
-        // Never hold the conflict lock while waiting for the world lock: an
-        // exporter can hold that world lock while persisting another conflict.
-        try (WorldWriteLock ignored = WorldWriteLock.acquire(worldFolder)) {
-            mirror.requireCurrent();
-            FileProof.requirePlainPath(worldFolder, target);
-            var publication = ConflictPublication.prepare(mirror, snapshot);
-            var protectedPositions = ConflictPublication.write(mirror, region, target, publication);
-            var published = new HashSet<>(snapshot.keySet());
-            published.removeAll(protectedPositions);
-            if (!published.isEmpty())
-                removeEntries(region, published, snapshot);
-            return protectedPositions.isEmpty();
-        }
-    }
-
-    private static Map<ChunkPos, CompoundTag> readSnapshot(ConflictRegion region, Set<ChunkPos> selected)
+    static Map<ChunkPos, CompoundTag> readSnapshot(ConflictRegion region, Set<ChunkPos> selected)
             throws IOException {
         synchronized (McaWriteSupport.lockFor(region.file())) {
             if (Files.notExists(region.file()))
@@ -291,8 +251,14 @@ public final class ConflictManager {
                     CompoundTag chunk = reader.read(pos);
                     if (chunk == null)
                         throw new IOException("Unreadable conflict chunk=" + pos);
+                    if (chunk.sizeInBytes() > SNAPSHOT_BYTES)
+                        throw new IOException("Conflict chunk exceeds the review memory budget: " + pos);
+                    // Approval replaces a receipt in a detached copy; reserve both retained bodies.
+                    long charged = chunk.sizeInBytes() * (ChunkCaptureReceipt.hasReceipt(chunk) ? 2L : 1L);
+                    if (!chunks.isEmpty() && retained + charged > SNAPSHOT_BYTES)
+                        break;
                     chunks.put(pos, chunk);
-                    retained += chunk.sizeInBytes();
+                    retained += charged;
                     if (retained >= SNAPSHOT_BYTES)
                         break;
                 }
@@ -301,7 +267,7 @@ public final class ConflictManager {
         }
     }
 
-    private static Set<ChunkPos> listCoordinates(ConflictRegion region) throws IOException {
+    static Set<ChunkPos> listCoordinates(ConflictRegion region) throws IOException {
         synchronized (McaWriteSupport.lockFor(region.file())) {
             if (Files.notExists(region.file()))
                 return Set.of();
@@ -321,7 +287,7 @@ public final class ConflictManager {
         return result;
     }
 
-    private static void removeEntries(ConflictRegion region, Set<ChunkPos> selected,
+    static void removeEntries(ConflictRegion region, Set<ChunkPos> selected,
             Map<ChunkPos, CompoundTag> expected) throws IOException {
         synchronized (McaWriteSupport.lockFor(region.file())) {
             if (!Files.isRegularFile(region.file()))
@@ -346,7 +312,7 @@ public final class ConflictManager {
                 region.file(), region.file().getParent(), false);
     }
 
-    private static ConflictRegion regionFor(Path world, ChunkPos pos, ResourceKey<Level> dimension) {
+    static ConflictRegion regionFor(Path world, ChunkPos pos, ResourceKey<Level> dimension) {
         return new ConflictRegion(getConflictDir(world, dimension)
                                           .resolve("r." + pos.getRegionX() + "." + pos.getRegionZ() + ".mca"),
                 pos.getRegionX(), pos.getRegionZ(), dimension);
@@ -406,7 +372,7 @@ public final class ConflictManager {
         return null;
     }
 
-    private static void deleteEmptyDirectories(Path root) {
+    static void deleteEmptyDirectories(Path root) {
         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
             return;
         try (Stream<Path> paths = Files.walk(root)) {

@@ -198,7 +198,11 @@ public final class EntityTracker {
                         "Vanilla entity serialization omitted id or UUID type=" + entity.getType());
                 return null;
             }
+#if MC_VERSION >= 260400
+            if (problems.hasAnyProblems()) {
+#else
             if (!problems.isEmpty()) {
+#endif
                 WMLogger.warnRateLimited("entity-codec", 30_000L,
                         "Entity serialization reported codec problems type=" + entity.getType()
                                 + " report=" + problems.getReport());

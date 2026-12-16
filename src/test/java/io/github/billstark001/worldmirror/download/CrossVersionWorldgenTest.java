@@ -30,11 +30,15 @@ class CrossVersionWorldgenTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+#if MC_VERSION >= 260400
+        assertEquals("26.4", SharedConstants.getCurrentVersion().name());
+#else
         assertEquals("26.3", SharedConstants.getCurrentVersion().name());
+#endif
     }
 
     @Test
-    void real262WorldMigratesAndLoadsWithNative263Registries(@TempDir Path world) throws Exception {
+    void real262WorldMigratesAndLoadsWithCurrentNativeRegistries(@TempDir Path world) throws Exception {
         copyFixture(world);
         assertNotEquals(MirrorMigrationPlan.WorldgenWork.REPAIR_VOID_GENERATOR,
                 MirrorMigrationCoordinator.inspect(world).worldgenWork());
@@ -49,6 +53,7 @@ class CrossVersionWorldgenTest {
         assertEquals("local:cross-version", metadata.parentNodeId);
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         assertEquals(MirrorMigrationPlan.WorldgenWork.REPAIR_VOID_GENERATOR,
                 MirrorMigrationCoordinator.inspect(world).worldgenWork());

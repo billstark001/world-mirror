@@ -136,13 +136,20 @@ public class ChunkSerializer {
                 world.getGameTime(), chunk.getInhabitedTime(), chunk.getPersistedStatus(),
                 Optionull.map(chunk.getBlendingData(),
                         blendingData -> blendingData != null ? blendingData.pack() : null),
+#if MC_VERSION >= 260400
+                chunk.getRetroGen(), chunk.getUpgradeData().copy(),
+#else
                 chunk.getBelowZeroRetrogen(), chunk.getUpgradeData().copy(),
+#endif
 #if MC_VERSION >= 260300
 #else
                 carvingMask,
 #endif
-                heightmaps, ticks, chunk.getPostProcessing(), chunk.isLightCorrect(), sections, entities,
-                blockEntities, createEmptyStructuresCompound());
+                heightmaps, ticks, chunk.getPostProcessing(), chunk.isLightCorrect(), sections,
+#if MC_VERSION >= 260400
+                chunk instanceof ProtoChunk proto ? proto.getNoiseBiomeChunk() : null,
+#endif
+                entities, blockEntities, createEmptyStructuresCompound());
     }
 
     private static CompoundTag saveBlockEntity(

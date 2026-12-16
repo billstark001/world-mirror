@@ -35,11 +35,14 @@ class WorldGraphRoutingTest extends WorldGraphFixture {
         writeMirror(folder("saves", "second-b"), secondB, second);
         try (var connection = ChunkDatabase.openWritableConnection(firstFolder)) {
             ChunkIndexStore.initialize(connection);
-            new ChunkIndexStore(connection, SOURCE)
-                    .recordUpdates("minecraft:overworld",
-                            Map.of(new ChunkIndexStore.ChunkCoordinate(0, 0), 1L), "world_mirror");
+            var index = new ChunkIndexStore(connection, SOURCE);
+            var coordinate = new ChunkIndexStore.ChunkCoordinate(0, 0);
+            index.publishVerified("minecraft:overworld", Map.of(),
+                    Map.of(coordinate,
+                            new ChunkIndexStore.ChunkRecord(
+                                    0, 0, 1L, "world_mirror", null, null, null, null, null, null, null)));
         }
-        Path metadata = firstFolder.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = firstFolder.resolve(MirrorFormat.METADATA_FILE);
         Path database = firstFolder.resolve(MirrorFormat.DATABASE_FILE);
         byte[] oldMetadata = Files.readAllBytes(metadata), oldDatabase = Files.readAllBytes(database);
         var service = service();
@@ -147,7 +150,7 @@ class WorldGraphRoutingTest extends WorldGraphFixture {
         }
 
         assertEquals(target, service.target(remote()));
-        assertTrue(Files.isRegularFile(original.resolve(WorldMetadata.FILE_NAME)));
+        assertTrue(Files.isRegularFile(original.resolve(MirrorFormat.METADATA_FILE)));
         assertFalse(Files.exists(game.resolve("saves")));
     }
 

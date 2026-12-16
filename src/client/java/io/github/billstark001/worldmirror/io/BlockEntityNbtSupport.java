@@ -90,6 +90,30 @@ public final class BlockEntityNbtSupport {
     }
 
     /**
+     * Prepares the detached capture installed by both direct writes and deferred
+     * conflict approval. The caller freezes raw-input evidence before this
+     * boundary and seals the completed payload afterwards. Only the supplied
+     * frozen container observations may distinguish an empty inventory from
+     * omitted client data; this operation never consults the live tracker.
+     * Pending candidates retain this complete result, so approval must not
+     * repeat preparation against a later local chunk or inventory cache.
+     * This algorithm enriches compatible block entities, not individual blocks.
+     * A structure-aware terrain planner must resolve its affected chunk set
+     * before entering this per-chunk phase; an input digest is not ancestor
+     * content. See world-mirror issue #17.
+     */
+    static void prepareCapturedChunk(CompoundTag capture, CompoundTag previous, ChunkPos owner,
+            ResourceKey<Level> dimension,
+            Map<ResourceKey<Level>, Map<BlockPos, CompoundTag>> containerSnapshot,
+            boolean authoritativeEmpty) {
+        java.util.Objects.requireNonNull(containerSnapshot, "Frozen container observations");
+        removeIncompatible(capture, owner);
+        applyContainerOverlays(dimension, capture, containerSnapshot);
+        if (previous != null && !authoritativeEmpty)
+            mergeChunkBlockEntities(capture, previous, owner, dimension, containerSnapshot);
+    }
+
+    /**
      * Enriches client-known block entities with older fields the server omitted.
      * The saved type must match the captured block. Missing client entries are
      * restored only when the captured block proves they still belong there.

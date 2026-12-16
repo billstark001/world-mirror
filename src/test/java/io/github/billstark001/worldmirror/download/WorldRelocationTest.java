@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,7 +64,7 @@ class WorldRelocationTest {
         assertThrows(IOException.class,
                 () -> WorldRelocation.recover(pending.source(), pending.target(), allowed()));
         assertEquals("a contents", Files.readString(pending.source().resolve("a")));
-        assertTrue(Files.exists(pending.target().resolve(WorldMetadata.FILE_NAME)));
+        assertTrue(Files.exists(pending.target().resolve(MirrorFormat.METADATA_FILE)));
     }
 
     @Test
@@ -75,7 +76,7 @@ class WorldRelocationTest {
         assertThrows(IOException.class,
                 () -> WorldRelocation.recover(pending.source(), pending.target(), allowed()));
         changed = new java.util.HashMap<>(pending.plan());
-        changed.put("entries", List.of("a", "../escape", WorldMetadata.FILE_NAME));
+        changed.put("entries", List.of("a", "../escape", MirrorFormat.METADATA_FILE));
         JsonSupport.writeDocument(pending.source().resolve(WorldRelocation.JOURNAL), changed);
         JsonSupport.writeDocument(pending.target().resolve(WorldRelocation.JOURNAL), changed);
         assertThrows(IOException.class,
@@ -102,14 +103,14 @@ class WorldRelocationTest {
         Path source = Files.createDirectories(root.resolve("downloaded_worlds/legacy"));
         Path target = Files.createDirectories(root.resolve("saves/legacy"));
         String legacyId = NODE.substring("mirror:".length());
-        JsonSupport.writeDocument(source.resolve(WorldMetadata.FILE_NAME),
-                Map.of("format", WorldMetadata.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
+        JsonSupport.writeDocument(source.resolve(MirrorFormat.METADATA_FILE),
+                Map.of("format", MirrorFormat.FORMAT, "metadataSchema", 1, "sourceId", SOURCE, "sourceType",
                         "server", "mirrorId", legacyId, "mirrorKind", "synchronized"));
         JsonSupport.writeDocument(target.resolve(MirrorClaim.FILE_NAME),
                 Map.of("sourceId", SOURCE, "token", UUID.randomUUID()));
         var plan = Map.of("schema", 1, "operation", UUID.randomUUID(), "sourceId", SOURCE, "mirrorId",
                 legacyId, "source", source.toString(), "target", target.toString(), "entries",
-                List.of(WorldMetadata.FILE_NAME));
+                List.of(MirrorFormat.METADATA_FILE));
         JsonSupport.writeDocument(source.resolve(WorldRelocation.JOURNAL), plan);
         JsonSupport.writeDocument(target.resolve(WorldRelocation.JOURNAL), plan);
         var journal = WorldRelocation.journal(source);
@@ -119,7 +120,7 @@ class WorldRelocationTest {
 
         WorldRelocation.recover(source, target, allowed());
 
-        assertTrue(Files.isRegularFile(target.resolve(WorldMetadata.FILE_NAME)));
+        assertTrue(Files.isRegularFile(target.resolve(MirrorFormat.METADATA_FILE)));
         assertFalse(Files.exists(target.resolve(MirrorClaim.FILE_NAME)));
         assertFalse(Files.exists(source));
     }
@@ -136,8 +137,8 @@ class WorldRelocationTest {
                 ()
                         -> WorldRelocation.move(source, target, binding(source).nodeId(),
                                 binding(source).parentNodeId(), binding(source).sourceId(), () -> true));
-        assertTrue(Files.isRegularFile(source.resolve(WorldMetadata.FILE_NAME)));
-        assertFalse(Files.exists(target.resolve(WorldMetadata.FILE_NAME)));
+        assertTrue(Files.isRegularFile(source.resolve(MirrorFormat.METADATA_FILE)));
+        assertFalse(Files.exists(target.resolve(MirrorFormat.METADATA_FILE)));
     }
 
     @Test
@@ -192,7 +193,7 @@ class WorldRelocationTest {
         Files.writeString(source.resolve("b"), "b contents");
         Map<String, Object> plan = Map.of("schema", 2, "operation", UUID.randomUUID(), "sourceId", SOURCE,
                 "nodeId", NODE, "parentNodeId", PARENT, "source", source.toString(), "target",
-                target.toString(), "entries", List.of("a", "b", WorldMetadata.FILE_NAME));
+                target.toString(), "entries", List.of("a", "b", MirrorFormat.METADATA_FILE));
         JsonSupport.writeDocument(source.resolve(WorldRelocation.JOURNAL), plan);
         JsonSupport.writeDocument(target.resolve(WorldRelocation.JOURNAL), plan);
         return new Fixture(source, target, plan);

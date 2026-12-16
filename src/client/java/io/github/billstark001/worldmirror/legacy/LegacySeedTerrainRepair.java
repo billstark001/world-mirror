@@ -1,16 +1,19 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
-import io.github.billstark001.worldmirror.download.ChunkDatabase.ChunkRecord;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.SeedTerrainBiomes;
 import io.github.billstark001.worldmirror.download.SeedTerrainLighting;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
+import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import io.github.billstark001.worldmirror.io.AnvilReader;
 import io.github.billstark001.worldmirror.io.ChunkAuxiliaryData;
-import io.github.billstark001.worldmirror.io.SeedCaptureReceipt;
+import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
 import io.github.billstark001.worldmirror.io.SeedChunkProvenance;
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import io.github.billstark001.worldmirror.io.WorldSaveLayout;
 import io.github.billstark001.worldmirror.util.FileProof;
 import net.minecraft.SharedConstants;
@@ -42,6 +45,16 @@ public final class LegacySeedTerrainRepair {
             Map<ChunkPos, Path> relight, Set<ChunkPos> generated) {}
 
     private LegacySeedTerrainRepair() {}
+
+    /** A real seed rewrite can promote a released proof, without inventing upstream evidence. */
+    public static CaptureReceipt upgradeCaptureReceipt(CompoundTag chunk, CaptureReceipt.Scope scope)
+            throws IOException {
+        var receipt = ChunkCaptureReceipt.readLegacy(chunk, scope.node());
+        if (receipt == null)
+            throw new IOException("Missing legacy capture proof during seed conversion");
+        TerrainChunkNbt.requireCoordinates(chunk, new ChunkPos(scope.x(), scope.z()));
+        return new CaptureReceipt(scope, receipt.source(), receipt.time(), null, null, null);
+    }
 
     public static List<Changes> scan(Path world, Path before, Path index, WorldMetadata metadata,
             Map<Path, String> proofs, BiConsumer<Integer, Integer> progress)
@@ -177,7 +190,7 @@ public final class LegacySeedTerrainRepair {
                 SeedChunkProvenance.Entry generation, ChunkAuxiliaryData auxiliary) throws IOException {
             if (!dimension.equals(Level.OVERWORLD) || metadata.generation.blendTerrain()
                     || generation.generationDataVersion() != chunk.getIntOr("DataVersion", 0)
-                    || chunk.getCompoundOrEmpty(SeedTerrainDigest.ATTACHMENTS).size() != 1
+                    || chunk.getCompoundOrEmpty(MirrorFormat.ATTACHMENTS).size() != 1
                     || SeedTerrainBiomes.hasStructures(chunk) || protectedAuxiliary(file, pos, auxiliary))
                 return;
             if (SeedChunkProvenance.isUnmodified(chunk, generation))
@@ -302,7 +315,10 @@ public final class LegacySeedTerrainRepair {
                     proof(AnvilReader.externalFile(file.getParent(), pos));
                     var chunk = region.read(pos);
                     if (supported(chunk) && atPosition(chunk, pos) && SeedTerrainLighting.hasSavedLight(chunk)
-                            && !SeedCaptureReceipt.isUnsettled(chunk, metadata.nodeId, sources.get(pos)))
+                            && !ChunkCaptureReceipt.isUnsettled(chunk,
+                                    ChunkCaptureReceipt.scope(
+                                            metadata, dimension.identifier().toString(), pos),
+                                    sources.get(pos)))
                         relight.put(pos, file);
                 }
             }

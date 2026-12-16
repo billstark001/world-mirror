@@ -1,22 +1,18 @@
 {
   "key.category.worldmirror.default": "World Mirror",
-
   "key.worldmirror.export": "Export World",
   "key.worldmirror.clear": "Clear Cached Data",
   "key.worldmirror.toggle": "Toggle Download",
   "key.worldmirror.status": "Open Status Screen",
   "key.worldmirror.chunkMap": "Open Chunk Map",
   "key.worldmirror.worldOverlay": "Toggle In-World Chunk Overlay",
-
   "config.worldmirror.saveLoc": "World Location",
   "config.worldmirror.saveLoc.downloaded": "Downloaded Worlds Folder",
   "config.worldmirror.saveLoc.saves": "Saves Folder",
-
   "config.worldmirror.conflictStrategy": "Conflict Strategy",
   "config.worldmirror.conflictStrategy.overwrite": "Overwrite",
   "config.worldmirror.conflictStrategy.ignore": "Ignore",
   "config.worldmirror.conflictStrategy.manual": "Manual",
-
   "msg.worldmirror.downloadStart": "§aWorld Mirror: Active",
   "msg.worldmirror.downloadStop": "§cWorld Mirror: Inactive",
   "msg.worldmirror.capture.degraded": "World Mirror: reduced capture due to %s. Pending tasks are kept; exports and unload capture continue.",
@@ -39,7 +35,6 @@
   "msg.worldmirror.nearbyNoChunks": "No chunks captured in radius %s.",
   "msg.worldmirror.nearbyDone": "Exported to saves/%s",
   "msg.worldmirror.nearbyFailed": "Export failed. See latest.log for details.",
-
   "screen.worldmirror.status.title": "World Mirror Status",
   "screen.worldmirror.status.sourceType": "Type",
   "screen.worldmirror.status.sourceId": "Source",
@@ -97,13 +92,11 @@
   "screen.worldmirror.status.xaeroOverlay.unavailable": "Unavailable",
   "screen.worldmirror.status.xaeroOverlay.exact": "Exact",
   "screen.worldmirror.status.xaeroOverlay.tail": "Tail fallback",
-
   "screen.worldmirror.tab.status": "Status",
   "screen.worldmirror.tab.settings": "Settings",
   "screen.worldmirror.tab.conflicts": "Conflicts",
   "screen.worldmirror.tab.settingsHeader": "Per-World Settings",
   "screen.worldmirror.tab.conflictsHeader": "Conflict Chunks",
-
   "screen.worldmirror.chunkmap.title": "Chunk Map",
   "screen.worldmirror.chunkmap.refresh": "Refresh",
   "screen.worldmirror.chunkmap.notDownloaded": "§7Not downloaded",
@@ -122,11 +115,9 @@
   "screen.worldmirror.chunkmap.live.pending_write": "Waiting to be saved",
   "screen.worldmirror.chunkmap.live.pending_capture": "Waiting to be captured",
   "screen.worldmirror.chunkmap.currentMirror": "Viewing capture state of the current mirror save",
-
   "screen.worldmirror.captureMirror.title": "Capturing from a mirror save",
   "screen.worldmirror.captureMirror.body": "This world is a World Mirror save. Capture remains allowed; its status map reads this save's own capture state.",
   "screen.worldmirror.captureMirror.outdated": "This mirror save needs an upgrade. Capture may continue, but exit and upgrade it from the world list before relying on its world generation.",
-
   "screen.worldmirror.upgrade.checking": "Checking mirror world generation…",
   "screen.worldmirror.seed.repairRead": "Reading the pre-seed backup…",
   "screen.worldmirror.seed.repairScan": "Checking terrain along the old void boundary…",
@@ -156,18 +147,15 @@
   "screen.worldmirror.upgrade.completeBody": "The World Mirror schema and assets are current.",
   "screen.worldmirror.upgrade.failedTitle": "Mirror update failed",
   "screen.worldmirror.upgrade.failedBody": "The mirror was not marked updated: %s",
-
   "overlay.worldmirror.mirrorIndicator": "Mirror",
   "toast.worldmirror.mirrorIndicator.title": "World Mirror",
   "toast.worldmirror.mirrorIndicator.body": "Xaero is showing this mirror save's capture state.",
-
   "screen.worldmirror.mirrorWarning.title": "World Mirror Save Detected",
   "screen.worldmirror.mirrorWarning.body": "Capture remains enabled. The status map now reads this save's capture state.",
   "screen.worldmirror.mirrorWarning.state.current": "World-generation schema is current.",
   "screen.worldmirror.mirrorWarning.state.outdated": "World-generation schema is outdated; open the original source world and sync it to update safely.",
   "screen.worldmirror.mirrorWarning.state.future": "This save was created by a newer World Mirror version; it will not be modified.",
   "screen.worldmirror.mirrorWarning.state.unreadable": "Mirror metadata could not be read.",
-
   "screen.worldmirror.exportNearby.title": "Export Nearby Region",
   "screen.worldmirror.exportNearby.worldName": "World name",
   "screen.worldmirror.exportNearby.radius": "Radius (chunks)",
@@ -177,7 +165,6 @@
   "screen.worldmirror.exportNearby.lineage.inherit_original": "Inherit original source",
   "screen.worldmirror.exportNearby.lineage.current_mirror": "Current mirror save",
   "screen.worldmirror.exportNearby.lineage.independent": "Independent snapshot",
-
   "screen.worldmirror.move.title": "Move mirror world?",
   "screen.worldmirror.move.message": "Move this mirror to %s?",
   "screen.worldmirror.move.warning": "The mirror is moved as one operation; existing data is never merged.",
@@ -187,27 +174,22 @@
   "screen.worldmirror.move.failure.source_missing": "The mirror folder no longer exists.",
   "screen.worldmirror.move.failure.target_exists": "The target mirror folder already exists.",
   "screen.worldmirror.move.failure.io_error": "Could not move the mirror folder; see the log.",
-
   "text.autoconfig.worldmirror.title": "World Mirror Settings",
-
   "text.autoconfig.worldmirror.option.defaultSaveLocation": "World Location",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.@Tooltip": "Where downloaded worlds are saved.\nDOWNLOADED: game-dir/downloaded_worlds\nSAVES: game-dir/saves/<name>",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.downloaded": "Downloaded Worlds Folder",
   "text.autoconfig.worldmirror.option.defaultSaveLocation.saves": "Saves Folder",
-
   "text.autoconfig.worldmirror.option.syncIntervalSeconds": "Sync Interval (seconds)",
   "text.autoconfig.worldmirror.option.syncIntervalSeconds.@Tooltip": "Export interval for Periodic and maximum save delay for Adaptive, in seconds.",
   "text.autoconfig.worldmirror.option.pipelineMode": "Download Pipeline",
   "text.autoconfig.worldmirror.option.pipelineMode.@Tooltip": "Applies the next time downloading starts. Periodic exports on a fixed interval. Adaptive responds to changes and bounds the time before saving.",
   "text.autoconfig.worldmirror.option.pipelineMode.stable_periodic": "Periodic",
   "text.autoconfig.worldmirror.option.pipelineMode.experimental_adaptive": "Adaptive",
-
   "text.autoconfig.worldmirror.option.defaultConflictStrategy": "Conflict Strategy",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.@Tooltip": "How to handle conflicts when a local chunk already exists.\nOVERWRITE: Replace local chunk with server version.\nIGNORE: Keep local chunk.\nMANUAL: Queue for manual decision (falls back to Ignore).",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.overwrite": "Overwrite",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.ignore": "Ignore",
   "text.autoconfig.worldmirror.option.defaultConflictStrategy.manual": "Manual",
-
   "text.autoconfig.worldmirror.option.newWorldTime": "New Mirror Time",
   "text.autoconfig.worldmirror.option.newWorldTime.@Tooltip": "FOLLOW_CURRENT copies the source time when creating a mirror; DEFAULT starts at morning.",
   "text.autoconfig.worldmirror.option.newWorldTime.follow_current": "Follow Current World",
@@ -220,21 +202,15 @@
   "text.autoconfig.worldmirror.option.newWorldDifficulty.@Tooltip": "FOLLOW_CURRENT copies the source difficulty; DEFAULT uses Peaceful.",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.follow_current": "Follow Current World",
   "text.autoconfig.worldmirror.option.newWorldDifficulty.default": "Peaceful",
-
   "text.autoconfig.worldmirror.option.cache": "Cache Control",
-
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks": "Max Cached Chunks",
   "text.autoconfig.worldmirror.option.cache.maxCachedChunks.@Tooltip": "Retention limit for already saved chunks. Unsaved changes stay in memory and may exceed it. Set to 0 to disable.",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks": "Max Cache Distance (chunks)",
   "text.autoconfig.worldmirror.option.cache.maxCacheDistanceChunks.@Tooltip": "Already saved chunks beyond this radius may be evicted. Unsaved changes stay in memory. Set to 0 to disable.",
-
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds": "Max Cache Age (seconds)",
   "text.autoconfig.worldmirror.option.cache.maxCacheAgeSeconds.@Tooltip": "Retention age for already saved chunks. Unsaved changes are kept. Set to 0 to disable.",
-
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport": "Invalidate After Export",
   "text.autoconfig.worldmirror.option.cache.invalidateAfterExport.@Tooltip": "Remove the exported cache version after region verification and SQLite commit. Newer captures remain in memory.",
-
   "text.autoconfig.worldmirror.option.performance": "Performance",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros": "Capture Budget (µs/tick)",
   "text.autoconfig.worldmirror.option.performance.captureBudgetMicros.@Tooltip": "Main-thread scheduling ceiling in either pipeline. Adaptive mode never raises it; one in-flight chunk may finish after it.",
@@ -248,29 +224,22 @@
   "text.autoconfig.worldmirror.option.performance.diagnosticPerformanceLogging.@Tooltip": "At download start, log complete global and current-world configuration. Every 30 seconds, log capture latency percentiles and reasons, per-collector GC, pipeline/export stages, and slow regions. Leave off normally.",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis": "Slow Region Threshold (ms)",
   "text.autoconfig.worldmirror.option.performance.slowRegionMillis.@Tooltip": "With performance diagnostics enabled, report region stages slower than this threshold.",
-
   "text.autoconfig.worldmirror.option.chunkMap": "Chunk Map",
-
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold": "Sparse Render Threshold",
   "text.autoconfig.worldmirror.option.chunkMap.sparseRenderCellThreshold.@Tooltip": "When the map cell size is at or below this value, hide the per-chunk grid. Low zoom still uses cheap 16/4-chunk guide lines.",
-
   "text.autoconfig.worldmirror.option.chunkMap.background": "Map Background",
   "text.autoconfig.worldmirror.option.chunkMap.background.@Tooltip": "Background style used by the chunk map.",
   "text.autoconfig.worldmirror.option.chunkMap.background.black": "Black",
   "text.autoconfig.worldmirror.option.chunkMap.background.transparent": "Transparent",
-
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay": "Xaero World Map Overlay",
   "text.autoconfig.worldmirror.option.chunkMap.showXaeroWorldMapOverlay.@Tooltip": "If Xaero's World Map is installed, draw World Mirror chunk status directly on its fullscreen world map.",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection": "Xaero Overlay Injection",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.@Tooltip": "How the Xaero overlay mixin is applied. EXACT_ONLY preserves draw order for verified Xaero versions. TAIL_FALLBACK avoids crashes on unknown versions but may draw above Xaero map UI elements. Changing this after Xaero's map class has loaded requires a restart.",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.disabled": "Disabled",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.exact_only": "Exact Only",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayInjection.tail_fallback": "Tail Fallback",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds": "Xaero Overlay Refresh (seconds)",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayRefreshSeconds.@Tooltip": "How often the Xaero World Map overlay reloads chunk status from disk in the background.",
-
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells": "Xaero Overlay Max Cells",
   "text.autoconfig.worldmirror.option.chunkMap.xaeroWorldMapOverlayMaxCells.@Tooltip": "Maximum number of screen cells to draw for the Xaero overlay. Lower values improve performance at very low zoom.",
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlay": "In-World Overlay (Source Worlds)",
@@ -291,36 +260,28 @@
   "text.autoconfig.worldmirror.option.chunkMap.showWorldChunkOverlayInnerGrid.@Tooltip": "Show boundaries between adjacent chunks with the same status. Disable for only outer edges and status transitions. At long range, lines follow aggregated tiles.",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent": "In-World Overlay Opacity (%)",
   "text.autoconfig.worldmirror.option.chunkMap.worldChunkOverlayOpacityPercent.@Tooltip": "Scales the fill and outline opacity. 100% matches the original overlay; the 60% default is more transparent.",
-
   "text.autoconfig.worldmirror.option.lifecycle": "Lifecycle Behaviour",
-
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld": "On Join World",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.@Tooltip": "Download state when the player joins (or re-joins) a world or server.\nSTART: begin downloading automatically.\nSTOP: stop downloading (default).\nKEEP: leave state unchanged.",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.start": "Start",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.stop": "Stop",
   "text.autoconfig.worldmirror.option.lifecycle.onJoinWorld.keep": "Keep",
-
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange": "On Dimension Change",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.@Tooltip": "Download state when the player moves to a different dimension (e.g. Overworld → Nether).\nSTART: begin downloading automatically.\nSTOP: stop downloading.\nKEEP: leave state unchanged (default).",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.start": "Start",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.stop": "Stop",
   "text.autoconfig.worldmirror.option.lifecycle.onDimensionChange.keep": "Keep",
-
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange": "On Server World Change",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.@Tooltip": "Download state when a changed server address or local level name is detected. Logical worlds behind the same address cannot be distinguished.\nSTART: begin downloading automatically.\nSTOP: stop downloading (default).\nKEEP: leave state unchanged.",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.start": "Start",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.stop": "Stop",
   "text.autoconfig.worldmirror.option.lifecycle.onServerWorldChange.keep": "Keep",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport": "Capture Nearby Before Export",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyBeforeExport.@Tooltip": "Queue nearby loaded chunks before a manual export. Automatic periodic and adaptive exports do not run this scan.",
-
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop": "Capture Nearby On Stop",
   "text.autoconfig.worldmirror.option.lifecycle.captureNearbyOnStop.@Tooltip": "Capture loaded chunks around the player once when download stops.",
-
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop": "Export All Cached On Stop",
   "text.autoconfig.worldmirror.option.lifecycle.exportAllCachedOnStop.@Tooltip": "Write all currently cached chunks once when download stops. If stop capture is enabled, nearby chunks are captured first.",
-
   "screen.worldmirror.export.state.queued": "Queued",
   "screen.worldmirror.export.state.writing": "Writing",
   "screen.worldmirror.export.state.failed": "All required writes failed",
@@ -350,7 +311,6 @@
   "msg.worldmirror.exportToast.exportPartial": "World Mirror: partial export",
   "msg.worldmirror.exportToast.exportRecovered": "World Mirror: recovered",
   "msg.worldmirror.exportToast.health": "%s · %s unresolved",
-
   "msg.worldmirror.fileOperationFailed": "World Mirror file operation needs attention",
   "msg.worldmirror.fileOperationDetails": "Source: %s; stage: %s; path: %s; reason: %s. Original data is retained; check the log, repair and retry.",
   "screen.worldmirror.status.viewDestination": "View download mirror",
@@ -471,5 +431,18 @@
   "screen.worldmirror.seed.protected": "Verified chunks kept: %s · Unknown: %s",
   "screen.worldmirror.seed.difference": "Mean height difference: %s blocks (%s samples)",
   "screen.worldmirror.seed.noSamples": "No captured Overworld terrain available for comparison.",
-  "screen.worldmirror.seed.warning": "The new terrain may differ substantially. You can still apply."
+  "screen.worldmirror.seed.warning": "The new terrain may differ substantially. You can still apply.",
+  "screen.worldmirror.status.reviewConflicts": "Review %s pending chunks. The decision applies only while these local and incoming versions remain unchanged.",
+  "screen.worldmirror.chunkmap.dimension": "Dimension: %s",
+  "screen.worldmirror.chunkmap.chooseDimension": "Choose a dimension",
+  "screen.worldmirror.chunkmap.dimension.overworld": "Overworld",
+  "screen.worldmirror.chunkmap.dimension.nether": "Nether",
+  "screen.worldmirror.chunkmap.dimension.end": "The End",
+  "screen.worldmirror.chunkmap.dialog.loading": "Reading the local and incoming versions…",
+  "screen.worldmirror.chunkmap.dialog.changed": "Changed or unreadable. Close and refresh.",
+  "screen.worldmirror.chunkmap.unavailable.no_target": "Select a mirror save to view its chunk map.",
+  "screen.worldmirror.chunkmap.unavailable.open_world": "This save is open. Save and exit it before deciding conflicts.",
+  "screen.worldmirror.chunkmap.unavailable.routing_unavailable": "The save could not be identified. Refresh World Mirror Routes.",
+  "screen.worldmirror.chunkmap.unavailable.ambiguous_target": "Resolve the duplicate world identity before deciding conflicts.",
+  "screen.worldmirror.chunkmap.unavailable.target_moved": "The save moved. Refresh World Mirror Routes."
 }

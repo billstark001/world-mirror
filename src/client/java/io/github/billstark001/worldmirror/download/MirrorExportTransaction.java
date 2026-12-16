@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.conflict.ConflictResolver;
 import io.github.billstark001.worldmirror.download.ExportWork.Frozen;
 import io.github.billstark001.worldmirror.io.ChunkExporter;
@@ -82,7 +84,7 @@ final class MirrorExportTransaction {
         boolean indexCommitted = false, metadataCommitted = false;
         boolean repairedIndex = false;
         try (WorldWriteLock ignored = WorldWriteLock.acquire(worldFolder)) {
-            Path metadataPath = worldFolder.resolve(WorldMetadata.FILE_NAME);
+            Path metadataPath = worldFolder.resolve(MirrorFormat.METADATA_FILE);
             var metadataVersion = metadataVersion(metadataPath);
             MirrorMigrationPlan.Inspection readiness = MirrorMigrationCoordinator.inspect(worldFolder);
             if (!readiness.mayCreateOrWriteWithoutMigration()) {
@@ -126,6 +128,7 @@ final class MirrorExportTransaction {
             if (createFreshWorld) {
                 metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                         MirrorWorldgenAssets.ASSET_REVISION);
+                ChunkDatabase.initialize(worldFolder, sourceId);
                 if (!metadata.save(worldFolder)) {
                     return ExportOutcome.failed(work);
                 }
@@ -163,21 +166,34 @@ final class MirrorExportTransaction {
             for (Map.Entry<ResourceKey<Level>, Map<ChunkPos, ChunkExporter.WriteStamp>> dimension :
                     result.written().entrySet()) {
                 String dimensionId = dimension.getKey().identifier().toString();
-                Map<ChunkPos, Long> timestamps = new HashMap<>();
+                Map<ChunkPos, ChunkRecord> expected = new HashMap<>();
+                Map<ChunkPos, ChunkRecord> saved = new HashMap<>();
                 Map<ChunkPos, Long> revisions = new HashMap<>();
                 dimension.getValue().forEach((pos, stamp) -> {
-                    timestamps.put(pos, stamp.capturedAtMs());
+                    if (stamp.previousIndex() != null)
+                        expected.put(pos, stamp.previousIndex());
+                    saved.put(pos, stamp.savedIndex());
                     revisions.put(pos, stamp.revision());
                 });
-                if (db.recordUpdates(dimensionId, timestamps, "world_mirror")) {
-                    durableWritten.put(dimension.getKey(), revisions);
-                    for (long capturedAtMs : timestamps.values()) {
-                        latestDurableCaptureTime = Math.max(latestDurableCaptureTime, capturedAtMs);
-                    }
-                } else {
+                Set<ChunkPos> failed;
+                try {
+                    failed = db.publishVerified(dimensionId, expected, saved);
+                } catch (SQLException failure) {
                     indexCommitted = false;
-                    WMLogger.warn("Durability-index commit failed for [" + dimensionId + "]; retaining "
-                            + revisions.size() + " revision(s) for retry.");
+                    WMLogger.warn("Durability-index publication failed dimension=" + dimensionId, failure);
+                    break; // A failed rollback can make this connection unsafe to reuse.
+                }
+                failed.forEach(revisions::remove);
+                if (!revisions.isEmpty())
+                    durableWritten.put(dimension.getKey(), revisions);
+                for (var entry : dimension.getValue().entrySet())
+                    if (!failed.contains(entry.getKey()))
+                        latestDurableCaptureTime =
+                                Math.max(latestDurableCaptureTime, entry.getValue().capturedAtMs());
+                if (!failed.isEmpty()) {
+                    indexCommitted = false;
+                    WMLogger.warn("Durability-index comparison failed dimension=" + dimensionId
+                            + " retained=" + failed.size());
                 }
             }
             indexMillis = (System.nanoTime() - durabilityStartedNs) / 1_000_000L;

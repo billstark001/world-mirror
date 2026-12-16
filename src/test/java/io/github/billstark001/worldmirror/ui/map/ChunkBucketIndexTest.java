@@ -1,6 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
-import io.github.billstark001.worldmirror.download.ChunkDatabase.ChunkRecord;
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
@@ -20,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ChunkBucketIndexTest {
     @Test
     void summaryPreservesDifferentMapAndSessionWinners() {
-        var saved = new ChunkStatusSnapshot(
-                List.of(new ChunkRecord(0, 0, 200, "world_mirror"), new ChunkRecord(1, 0, 300, "external")),
+        var saved = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 200, "world_mirror"),
+                                                    ChunkIndexFixtures.row(1, 0, 300, "external")),
                 Set.of());
         var live = live(new LiveChunkStatusSnapshot.Record(0, 0, 100, PENDING_WRITE, false),
                 new LiveChunkStatusSnapshot.Record(1, 0, 400, CACHED, false));
@@ -50,8 +51,8 @@ class ChunkBucketIndexTest {
 
     @Test
     void equalTimestampsAndLivePrioritiesHaveDeterministicCoordinateTies() {
-        var records = new ArrayList<>(List.of(
-                new ChunkRecord(-2, -1, 10, "world_mirror"), new ChunkRecord(-1, -1, 10, "external")));
+        var records = new ArrayList<>(List.of(ChunkIndexFixtures.row(-2, -1, 10, "world_mirror"),
+                ChunkIndexFixtures.row(-1, -1, 10, "external")));
         var layout = new ChunkBucketLayout(new ChunkBounds(-4, -1, -4, -1), 4);
         var a = new ChunkStatusSnapshot(records, Set.of()).index().query(layout);
         Collections.reverse(records);
@@ -67,8 +68,9 @@ class ChunkBucketIndexTest {
         for (int x = -30; x <= 30; x++)
             for (int z = -30; z <= 30; z++) {
                 if (random.nextBoolean())
-                    records.add(new ChunkRecord(
-                            x, z, records.size() + 1L, random.nextBoolean() ? "world_mirror" : "external"));
+                    records.add(new ChunkRecord(x, z, records.size() + 1L,
+                            random.nextBoolean() ? "world_mirror" : "external", null, null, null, null, null,
+                            null, null));
             }
         var snapshot = new ChunkStatusSnapshot(records, List.of(new ChunkPos(-3, 2)));
         for (int trial = 0; trial < 100; trial++) {
@@ -93,7 +95,7 @@ class ChunkBucketIndexTest {
     void diagonalPanSkipsWarmInteriorRegionsAndDifferentViewsShareBuckets() {
         var records = new ArrayList<ChunkRecord>();
         for (int x = 0; x < 330; x++)
-            for (int z = 0; z < 330; z++) records.add(new ChunkRecord(x, z, 1, "world_mirror"));
+            for (int z = 0; z < 330; z++) records.add(ChunkIndexFixtures.row(x, z, 1, "world_mirror"));
         var snapshot = new ChunkStatusSnapshot(records, Set.of());
         var firstView = new ChunkMapProjection();
         var secondView = new ChunkMapProjection();
@@ -117,13 +119,13 @@ class ChunkBucketIndexTest {
     @Test
     void completeBucketMemoizationIsBoundedAndExtremeCoordinatesRemainDistinct() {
         var index = new ChunkBucketIndex(List.of(new ChunkBucketIndex.Fact(
-                1_000_000, 0, new ChunkRecord(1_000_000, 0, 1, "world_mirror"), false, null, null)));
+                1_000_000, 0, ChunkIndexFixtures.row(1_000_000, 0, 1, "world_mirror"), false, null, null)));
         for (int x = 0; x < 17_000; x++)
             index.query(new ChunkBucketLayout(new ChunkBounds(x * 2, x * 2 + 1, 0, 1), 2));
         assertEquals(16_384, index.cachedBuckets());
         var saved = new ChunkStatusSnapshot(
-                List.of(new ChunkRecord(Integer.MIN_VALUE, Integer.MAX_VALUE, 1, "world_mirror"),
-                        new ChunkRecord(Integer.MAX_VALUE, Integer.MIN_VALUE, 2, "external")),
+                List.of(ChunkIndexFixtures.row(Integer.MIN_VALUE, Integer.MAX_VALUE, 1, "world_mirror"),
+                        ChunkIndexFixtures.row(Integer.MAX_VALUE, Integer.MIN_VALUE, 2, "external")),
                 Set.of());
         var result = saved.index().query(ChunkBucketLayout.withinBudget(
                 new ChunkBounds(Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE),
@@ -133,8 +135,8 @@ class ChunkBucketIndexTest {
 
     @Test
     void sparseDenseViewsVisitStoredFactsInsteadOfEnumeratingEmptyCoordinates() {
-        var snapshot = new ChunkStatusSnapshot(List.of(new ChunkRecord(-9_000, 0, 1, "world_mirror"),
-                                                       new ChunkRecord(9_000, 0, 2, "world_mirror")),
+        var snapshot = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(-9_000, 0, 1, "world_mirror"),
+                                                       ChunkIndexFixtures.row(9_000, 0, 2, "world_mirror")),
                 Set.of());
         var layout = new ChunkBucketLayout(new ChunkBounds(-10_000, 10_000, -10_000, 10_000), 1);
         assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {

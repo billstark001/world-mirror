@@ -112,9 +112,14 @@ public final class CaptureRouteScreen extends Screen {
 
 #if MC_VERSION >= 260102
     @Override
+#if MC_VERSION >= 260400
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+#else
     public void extractRenderState(
             net.minecraft.client.gui.GuiGraphicsExtractor graphics, int x, int y, float delta) {
         super.extractRenderState(graphics, x, y, delta);
+#endif
         graphics.centeredText(font, title, width / 2, 16, 0xFFFFFFFF);
     }
 #else

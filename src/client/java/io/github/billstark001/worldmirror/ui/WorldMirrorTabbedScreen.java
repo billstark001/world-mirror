@@ -19,7 +19,11 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+#if MC_VERSION >= 260400
+import net.minecraft.client.gui.GuiPipeline;
+#else
 import net.minecraft.client.renderer.RenderPipelines;
+#endif
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -113,13 +117,27 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
     protected final void initTabs(
             List<Component> labels, int selected, boolean enabled, IntConsumer onSelect) {
         selectionPopup = null;
+#if MC_VERSION >= 260400
+        List<Tab> pages = labels.stream().<Tab>map(label -> new GridLayoutTab()).toList();
+#else
         List<Tab> pages = labels.stream().<Tab>map(GridLayoutTab::new).toList();
-        var manager = new TabManager(this::addRenderableWidget, this::removeWidget, current -> {
-            if (!selectingInitialTab && tabsEnabled) {
-                int index = pages.indexOf(current);
-                pendingTabChange = () -> onSelect.accept(index);
-            }
-        }, previous -> {});
+#endif
+        var manager = new TabManager(this::addRenderableWidget, this::removeWidget,
+                current
+                -> {
+                    if (!selectingInitialTab && tabsEnabled) {
+                        int index = pages.indexOf(current);
+                        pendingTabChange = () -> onSelect.accept(index);
+                    }
+                },
+                previous -> {});
+#if MC_VERSION >= 260400
+        var builder = MenuTabBar.builder(manager, width);
+        for (int index = 0; index < pages.size(); index++)
+            builder.addTab(labels.get(index), pages.get(index));
+        var navigation = builder.build();
+        navigation.arrangeElements(width);
+#else
         Tab[] nativeTabs = pages.toArray(Tab[] ::new);
 #if MC_VERSION >= 260200
         var navigation = MenuTabBar.builder(manager, width).addTabs(nativeTabs).build();
@@ -127,6 +145,7 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
 #else
         var navigation = TabNavigationBar.builder(manager, width).addTabs(nativeTabs).build();
         navigation.arrangeElements();
+#endif
 #endif
         tabs = addRenderableWidget(navigation);
         tabContentTop = tabs.getRectangle().bottom();
@@ -264,10 +283,12 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
         graphics.nextStratum();
 #endif
         for (Button row : selectionPopup.rows) {
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+            row.extractRenderState(graphics);
+#elif MC_VERSION >= 260102
             row.extractRenderState(graphics, mouseX, mouseY, delta);
 #else
-            row.render(graphics, mouseX, mouseY, delta);
+        row.render(graphics, mouseX, mouseY, delta);
 #endif
         }
     }
@@ -296,8 +317,13 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
 #else
     protected void renderMenuBackground(GuiGraphics graphics) {
 #endif
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0, 0,
-                width, tabContentTop(), 16, 16);
+        graphics.blit(
+#if MC_VERSION >= 260400
+                GuiPipeline.TEXTURED,
+#else
+                RenderPipelines.GUI_TEXTURED,
+#endif
+                CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0, 0, width, tabContentTop(), 16, 16);
 #if MC_VERSION >= 260102
         extractMenuBackground(graphics, 0, tabContentTop(), width, height);
 #else
@@ -306,14 +332,29 @@ abstract class WorldMirrorTabbedScreen extends StatusScreenApi {
     }
 
     @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        super.extractBackground(graphics);
+#elif MC_VERSION >= 260102
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractBackground(graphics, mouseX, mouseY, delta);
 #else
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+    super.renderBackground(graphics, mouseX, mouseY, delta);
 #endif
+#if MC_VERSION >= 260400
+        var separator = minecraft.level == null ? FOOTER_SEPARATOR
+                                                : net.minecraft.resources.Identifier.withDefaultNamespace(
+                                                          "textures/gui/inworld_footer_separator.png");
+#else
         var separator = minecraft.level == null ? FOOTER_SEPARATOR : INWORLD_FOOTER_SEPARATOR;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, separator, 0, footerTop() - 2, 0, 0, width, 2, 32, 2);
+#endif
+        graphics.blit(
+#if MC_VERSION >= 260400
+                GuiPipeline.TEXTURED,
+#else
+                RenderPipelines.GUI_TEXTURED,
+#endif
+                separator, 0, footerTop() - 2, 0, 0, width, 2, 32, 2);
     }
 }

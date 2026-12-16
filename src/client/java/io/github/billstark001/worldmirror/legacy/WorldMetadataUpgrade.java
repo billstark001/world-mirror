@@ -2,11 +2,11 @@ package io.github.billstark001.worldmirror.legacy;
 
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.io.WorldWriteLock;
 import io.github.billstark001.worldmirror.util.FileProof;
 import io.github.billstark001.worldmirror.util.FileTransaction;
-import io.github.billstark001.worldmirror.util.JsonSupport;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,7 +15,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Objects;
 
-/** Commits a legacy save's SQLite timestamps before publishing its canonical metadata. */
+/** Publishes upgraded legacy timestamps and canonical metadata in one recoverable file transaction. */
 public final class WorldMetadataUpgrade {
     private WorldMetadataUpgrade() {}
 
@@ -30,7 +30,8 @@ public final class WorldMetadataUpgrade {
         if (!Files.isDirectory(worldFolder, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Mirror folder is missing or not a plain directory: " + worldFolder);
         }
-        try (WorldWriteLock ignored = WorldWriteLock.acquire(worldFolder)) {
+        try (WorldWriteLock ignored = WorldWriteLock.acquire(worldFolder);
+                var indexLease = ChunkDatabase.lockForReplacement(worldFolder)) {
             LegacyWorldMetadata legacy = LegacyWorldMetadata.read(worldFolder);
             if (legacy == null) {
                 WorldMetadata current =
@@ -42,6 +43,12 @@ public final class WorldMetadataUpgrade {
                         || (expected != null && !expected.sourceId().equals(current.sourceId))) {
                     throw new IOException("Mirror identity changed before metadata upgrade: " + worldFolder);
                 }
+                try {
+                    if (ChunkDatabase.schemaVersionReadOnly(worldFolder) != ChunkIndexStore.SCHEMA_VERSION)
+                        throw new IOException("Current mirror index requires recovery: " + worldFolder);
+                } catch (SQLException failure) {
+                    throw new IOException("Current mirror index is unreadable: " + worldFolder, failure);
+                }
                 return current;
             }
             if (expected != null && !expected.equals(legacy)) {
@@ -49,32 +56,68 @@ public final class WorldMetadataUpgrade {
             }
             WorldMetadata metadata = legacy.upgrade(nodeId, parentNodeId);
             backupLegacyDocument(worldFolder, legacy);
-            if (!legacy.chunkUpdateTimes().isEmpty()) {
-                try (var connection = ChunkDatabase.openWritableConnection(worldFolder)) {
-                    ChunkIndexStore.initialize(connection);
-                    // Commit durably before publishing metadata without its original timestamps.
-                    try (var statement = connection.createStatement()) {
-                        statement.execute("PRAGMA synchronous=FULL");
-                    }
-                    LegacyChunkTimes.importInto(connection, legacy.sourceId(), legacy.chunkUpdateTimes());
-                } catch (SQLException failure) {
-                    throw new IOException("Cannot migrate legacy chunk timestamps: " + worldFolder, failure);
+            try (var transaction = new FileTransaction(worldFolder)) {
+                ChunkDatabase.checkpointForReplacement(worldFolder);
+                Path index = worldFolder.resolve(MirrorFormat.DATABASE_FILE);
+                String originalIndex = Files.notExists(index) ? null : FileProof.sha256(index);
+                Path staged = transaction.stagingDirectory();
+                if (ChunkDatabase.snapshot(worldFolder, staged)) {
+                    backupIndex(worldFolder, staged.resolve(MirrorFormat.DATABASE_FILE));
+                    ChunkDatabase.upgradeExisting(staged);
+                } else {
+                    ChunkDatabase.initialize(staged, legacy.sourceId());
                 }
+                try (var connection = ChunkDatabase.openWritableConnection(staged)) {
+                    ChunkIndexStore.initialize(connection);
+                    LegacyChunkTimes.importInto(connection, legacy.sourceId(), legacy.chunkUpdateTimes());
+                }
+                if (!metadata.save(staged))
+                    throw new IOException("Cannot stage upgraded metadata: " + worldFolder);
+                if (!legacy.version().equals(
+                            FileProof.version(worldFolder.resolve(MirrorFormat.METADATA_FILE))))
+                    throw new IOException("Mirror metadata changed before upgrade commit: " + worldFolder);
+                ChunkDatabase.checkpointForReplacement(worldFolder);
+                boolean unchanged = originalIndex == null
+                        ? Files.notExists(index)
+                        : Files.isRegularFile(index) && originalIndex.equals(FileProof.sha256(index));
+                if (!unchanged)
+                    throw new IOException("Mirror index changed before upgrade commit: " + worldFolder);
+                transaction.commit(java.util.Map.of(Path.of(MirrorFormat.METADATA_FILE),
+                        staged.resolve(MirrorFormat.METADATA_FILE), Path.of(MirrorFormat.DATABASE_FILE),
+                        staged.resolve(MirrorFormat.DATABASE_FILE)));
+            } catch (SQLException failure) {
+                throw new IOException("Cannot migrate legacy chunk timestamps: " + worldFolder, failure);
             }
-            JsonSupport.compareAndWriteDocument(
-                    worldFolder.resolve(WorldMetadata.FILE_NAME), metadata, legacy.version());
             return metadata;
         }
     }
 
+    private static void backupIndex(Path world, Path snapshot) throws IOException {
+        Path backups = world.resolve("backups");
+        String digest = FileProof.sha256(snapshot);
+        Path relative = Path.of("worldmirror-index-legacy-" + digest + ".sqlite");
+        Path destination = backups.resolve(relative);
+        if (Files.exists(destination)) {
+            FileProof.requirePlainFile(destination);
+            if (!digest.equals(FileProof.sha256(destination)))
+                throw new IOException("Legacy index backup changed: " + destination);
+            return;
+        }
+        try (var transaction = new FileTransaction(backups)) {
+            Path staged = transaction.stagingDirectory().resolve(relative);
+            FileProof.copyVerified(snapshot, staged);
+            transaction.commit(java.util.Map.of(relative, staged));
+        }
+    }
+
     private static void backupLegacyDocument(Path world, LegacyWorldMetadata legacy) throws IOException {
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         Path backups = world.resolve("backups");
         FileProof.requirePlainDirectory(backups);
         if (Files.notExists(backups, LinkOption.NOFOLLOW_LINKS))
             Files.createDirectory(backups);
         try (var transaction = new FileTransaction(backups)) {
-            Path staged = transaction.stagingDirectory().resolve(WorldMetadata.FILE_NAME);
+            Path staged = transaction.stagingDirectory().resolve(MirrorFormat.METADATA_FILE);
             String digest = FileProof.copyVerified(metadata, staged);
             if (!legacy.version().equals(FileProof.version(metadata))) {
                 throw new IOException("Mirror metadata changed before backup: " + metadata);

@@ -34,7 +34,16 @@ public abstract class StatusScreenApi extends Screen {
     }
 
     @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public final void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+        float delta = graphics.partialTicks();
+        if (hasModalOverlay())
+            graphics.extractWithoutMouse(() -> super.extractRenderState(graphics));
+        else
+            super.extractRenderState(graphics);
+#elif MC_VERSION >= 260102
     public final void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         boolean modal = hasModalOverlay();
         super.extractRenderState(graphics, modal ? -1 : mouseX, modal ? -1 : mouseY, delta);

@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
+import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.ChunkDatabase;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
@@ -29,10 +31,9 @@ class ChunkMapProjectionTest {
 
     @Test
     void largeMapPansReuseInteriorBucketsAndRefreshAgeWithoutRescanningHistory() {
-        var records = new ArrayList<ChunkDatabase.ChunkRecord>();
+        var records = new ArrayList<ChunkRecord>();
         for (int x = 0; x < 320; x++) {
-            for (int z = 0; z < 320; z++)
-                records.add(new ChunkDatabase.ChunkRecord(x, z, 1L, "world_mirror"));
+            for (int z = 0; z < 320; z++) records.add(ChunkIndexFixtures.row(x, z, 1L, "world_mirror"));
         }
         var snapshot = new ChunkStatusSnapshot(records, Set.of());
         var range = new ChunkBounds(0, 319, 0, 319);
@@ -57,10 +58,9 @@ class ChunkMapProjectionTest {
     }
     @Test
     void panningInsideTheSameBucketsRefreshesVisibleRecordsAndConflicts() {
-        var snapshot =
-                new ChunkStatusSnapshot(List.of(new ChunkDatabase.ChunkRecord(0, 0, 1L, "world_mirror"),
-                                                new ChunkDatabase.ChunkRecord(9, 0, 2L, "external")),
-                        List.of(new ChunkPos(9, 0)));
+        var snapshot = new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 1L, "world_mirror"),
+                                                       ChunkIndexFixtures.row(9, 0, 2L, "external")),
+                List.of(new ChunkPos(9, 0)));
 
         var initial = new ChunkBounds(0, 8, 0, 8);
         var shifted = new ChunkBounds(1, 9, 0, 8);
@@ -78,8 +78,8 @@ class ChunkMapProjectionTest {
 
     @Test
     void reusesAnUnchangedViewportOnlyUntilTheAgeRefresh() {
-        var snapshot = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, 1L, "world_mirror")), List.of());
+        var snapshot =
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, 1L, "world_mirror")), List.of());
         var range = new ChunkBounds(0, 1, 0, 1);
         var layout = new ChunkBucketLayout(range, 1);
         var first = projection.get(snapshot, LiveChunkStatusSnapshot.EMPTY, range, 1_000L, layout, false);
@@ -102,7 +102,7 @@ class ChunkMapProjectionTest {
     @Test
     void refreshesFillColorsWithoutRebuildingUnchangedBoundariesOrStatusMarks() {
         var saved = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, 0, "world_mirror")), List.of(new ChunkPos(1, 0)));
+                List.of(ChunkIndexFixtures.row(0, 0, 0, "world_mirror")), List.of(new ChunkPos(1, 0)));
         var live = new LiveChunkStatusSnapshot(
                 Map.of(0L,
                         new LiveChunkStatusSnapshot.Record(
@@ -125,16 +125,16 @@ class ChunkMapProjectionTest {
     @Test
     void dataReuseDoesNotFreezeBoundaryAgeColors() {
         long now = System.currentTimeMillis();
-        var snapshot = new ChunkStatusSnapshot(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, now, "world_mirror")), Set.of());
+        var snapshot =
+                new ChunkStatusSnapshot(List.of(ChunkIndexFixtures.row(0, 0, now, "world_mirror")), Set.of());
         var range = new ChunkBounds(0, 0, 0, 0);
         var layout = new ChunkBucketLayout(range.expand(1), 1);
         var fresh = projection.get(snapshot, LiveChunkStatusSnapshot.EMPTY, range, now, layout, true);
         var old = projection.get(snapshot, LiveChunkStatusSnapshot.EMPTY, range,
                 now + 31L * 24 * 60 * 60 * 1_000, layout, true);
         assertFalse(fresh.boundaries().equals(old.boundaries()));
-        assertTrue(snapshot.matchesData(
-                List.of(new ChunkDatabase.ChunkRecord(0, 0, now, "world_mirror")), Set.of()));
+        assertTrue(
+                snapshot.matchesData(List.of(ChunkIndexFixtures.row(0, 0, now, "world_mirror")), Set.of()));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.MirrorTarget;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenAssets;
 import io.github.billstark001.worldmirror.io.WorldStructureCreator;
@@ -262,7 +263,7 @@ public final class SeedConversion {
         progress.update(Phase.VERIFYING, 0, 0);
         Map<Path, String> proofs = new LinkedHashMap<>(terrain.proofs());
         proofs.putAll(snapshot.proofs());
-        SeedTerrainFiles.proof(root, root.resolve(WorldMetadata.FILE_NAME), proofs, progress);
+        SeedTerrainFiles.proof(root, root.resolve(MirrorFormat.METADATA_FILE), proofs, progress);
         if (target.claim() != null)
             SeedTerrainFiles.proof(root, root.resolve(MirrorClaim.FILE_NAME), proofs, progress);
         for (Path path : WorldStructureCreator.generationFiles(root))

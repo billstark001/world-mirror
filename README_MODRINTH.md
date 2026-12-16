@@ -62,7 +62,7 @@ One source can have several mirror saves. Downloads use the configured default m
 
 Open **World Mirror Routes** from the title screen or the in-game settings. Select a mirror to change its storage folder, choose or remove its upstream, or delete it. **World Seed** lets you preview applying or removing a seed while the mirror is closed. A seed generates terrain where no saved chunks exist. When removing it, you can keep the generated chunks or remove those World Mirror can verify are unchanged. Experimental Overworld blending can smooth joins where new terrain meets captured chunks.
 
-On upgrade, World Mirror scans both save folders, backs up older mirror metadata, and carries the existing chunk history forward. If a save is open elsewhere, close it and return to the world list to retry. Use a Toolkit version that supports mirror metadata schema 2 when importing ReplayMod chunks.
+On upgrade, World Mirror scans both save folders, backs up older mirror metadata, and carries the existing chunk history forward. If a save is open elsewhere, close it and return to the world list to retry. Use a Toolkit version that supports mirror metadata schema 3 when importing ReplayMod chunks.
 
 When opening or downloading to a mirror, recognized obsolete generators require a confirmed backup and repair, including when the metadata already says it is current. Unknown or unreadable generator edits are preserved for manual review. Minecraft's data-pack safe mode does not convert old inline generators.
 
@@ -81,7 +81,7 @@ When an incoming chunk meets an existing local chunk, choose one of these strate
 - **Ignore**: keep the local chunk and write only chunks that are not already present.
 - **Manual**: keep the local chunk and store the incoming version for review. Resolve it from the chunk map or use **Overwrite All / Discard All** on the Conflicts tab.
 
-Keep the target mirror closed while exporting, applying conflicts, upgrading it, or copying world settings. Review its conflicts from the original source world. If a mirror export fails, World Mirror keeps the unfinished data and retries while the game is running, including after you leave the source world. An entity failure does not prevent terrain from continuing to save. Terrain saved with entities still pending appears as partial success. Periodic, adaptive, and manual failures all use the merged chat/toast notices and status-screen health described above.
+Keep the target mirror closed while exporting, applying conflicts, upgrading it, or copying world settings. Review conflicts from the original source world, or use the title screen: **World Mirror Routes → select the mirror → Open Chunk Map**. No server connection is required. Choose a dimension from the list and click a purple conflict cell to review it. A mirror that is currently open can be viewed but cannot be changed. If a mirror export fails, World Mirror keeps the unfinished data and retries while the game is running, including after you leave the source world. An entity failure does not prevent terrain from continuing to save. Terrain saved with entities still pending appears as partial success. Periodic, adaptive, and manual failures all use the merged chat/toast notices and status-screen health described above.
 
 On exit, World Mirror lets accepted writes finish and makes a final attempt at queued captured data. This does not guarantee recovery from a continuing storage failure: remaining retries are held in memory and do not survive closing the game. Use **V** and check its result before quitting.
 
@@ -97,6 +97,7 @@ If applying a conflict fails, its incoming version remains pending. A newer vers
 | 26.1.2    | Java 25 or newer |
 | 26.2      | Java 25 or newer |
 | 26.3      | Java 25 or newer |
+| 26.4      | Java 25 or newer |
 
 Install:
 
@@ -113,8 +114,10 @@ World Mirror works without Xaero. To display World Mirror's chunk status on Xaer
 - [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) for your Minecraft version; and
 - the matching Minecraft-version Fabric file from [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases).
 
-Use the bridge's matching Fabric file from release 0.1.2 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file.
+Use the bridge's matching Fabric file from release 0.2.1 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file.
 
 ## Reporting a performance problem
 
 Open Global Settings, enable **Performance Diagnostic Logging**, reproduce the problem for at least 30 seconds, then attach `latest.log` and `config/worldmirror.json` to the report. Disable the option afterward. Download startup records the complete global and current-world configuration in `[perf]` lines, followed by the periodic performance telemetry; these lines are not needed during normal play.
+
+Current storage uses metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to migrate metadata and the index together; keep the paired backup when downgrading. SQLite commits use the main database file (DELETE journal mode, FULL synchronization). Use Toolkit 0.1.3 or newer. This release migrates formats and hardens existing save and approval paths; player edit tracking and persistent rejection behavior are not enabled. See [the persistence contract](DATABASE.md).

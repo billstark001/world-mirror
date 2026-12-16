@@ -37,7 +37,8 @@ class ChunkDatabaseCountTest {
                     "DELETE FROM update_sources WHERE update_source IN ('replay_import', 'seed_generated')");
         }
         ChunkDatabase.upgradeExisting(existing);
-        ChunkDatabase.upgradeExisting(missing);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class, () -> ChunkDatabase.upgradeExisting(missing));
         assertFalse(Files.exists(missing.resolve(MirrorFormat.DATABASE_FILE)));
         try (var connection = ChunkDatabase.openWritableConnection(existing)) {
             assertTrue(ChunkIndexStore.hasRegisteredSource(connection, ChunkIndexStore.REPLAY_IMPORT));
@@ -47,15 +48,17 @@ class ChunkDatabaseCountTest {
 
     @Test
     void countsSavedChunksAcrossDimensionsForOneSource(@TempDir Path world) throws Exception {
+        ChunkIndexFixtures.create(world, "source:a");
         try (ChunkDatabase database = ChunkDatabase.open(world, "source:a")) {
-            assertTrue(database.recordUpdates(
-                    "minecraft:overworld", Map.of(new ChunkPos(1, 2), 100L), "world_mirror"));
-            assertTrue(database.recordUpdates(
-                    "minecraft:the_nether", Map.of(new ChunkPos(3, 4), 200L), "replay_import"));
+            assertTrue(ChunkIndexFixtures.write(
+                    database, "minecraft:overworld", Map.of(new ChunkPos(1, 2), 100L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    database, "minecraft:the_nether", Map.of(new ChunkPos(3, 4), 200L), "replay_import"));
         }
+        ChunkIndexFixtures.create(world, "source:b");
         try (ChunkDatabase database = ChunkDatabase.open(world, "source:b")) {
-            assertTrue(database.recordUpdates(
-                    "minecraft:overworld", Map.of(new ChunkPos(5, 6), 300L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    database, "minecraft:overworld", Map.of(new ChunkPos(5, 6), 300L), "world_mirror"));
         }
 
         assertEquals(2, ChunkDatabase.countAllReadOnly(world, "source:a"));
@@ -64,12 +67,14 @@ class ChunkDatabaseCountTest {
     }
 
     @Test
-    void snapshotsCommittedWalRowsAndKeepsSeedEvidenceOutOfMapQueries(@TempDir Path folder) throws Exception {
+    void snapshotsMainFileRowsAndKeepsSeedEvidenceOutOfMapQueries(@TempDir Path folder) throws Exception {
         Path world = folder.resolve("source"), stage = folder.resolve("stage");
         String source = "source:a", dimension = "minecraft:overworld";
+        ChunkIndexFixtures.create(world, source);
         try (ChunkDatabase database = ChunkDatabase.open(world, source)) {
             database.recordSeedGeneratedIfMissing(dimension, Set.of(new ChunkPos(0, 0)));
-            assertTrue(database.recordUpdates(dimension, Map.of(new ChunkPos(1, 0), 100L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(
+                    database, dimension, Map.of(new ChunkPos(1, 0), 100L), "world_mirror"));
             assertTrue(ChunkDatabase.snapshot(world, stage));
             assertEquals(2, ChunkDatabase.countAllReadOnly(stage, source));
             assertEquals(1, ChunkDatabase.countVisibleReadOnly(stage, source));
@@ -89,13 +94,19 @@ class ChunkDatabaseCountTest {
     }
 
     @Test
-    void seedSnapshotReadsCommittedWalRowsWithoutTouchingTheOriginal(@TempDir Path world) throws Exception {
+    void seedSnapshotReadsHistoricalWalWithoutTouchingTheOriginal(@TempDir Path world) throws Exception {
         String source = "source:a", dimension = "minecraft:overworld";
         Path database = world.resolve(SeedIndexSnapshot.DATABASE);
         Path wal = database.resolveSibling(database.getFileName() + "-wal");
         Path shm = database.resolveSibling(database.getFileName() + "-shm");
-        try (var lock = WorldWriteLock.acquire(world); var writer = ChunkDatabase.open(world, source)) {
-            assertTrue(writer.recordUpdates(dimension, Map.of(new ChunkPos(3, 4), 100L), "world_mirror"));
+        ChunkIndexFixtures.create(world, source);
+        try (var lock = WorldWriteLock.acquire(world);
+                var writer = ChunkDatabase.openWritableConnection(world);
+                var sql = writer.createStatement()) {
+            sql.execute("PRAGMA journal_mode=WAL");
+            sql.execute("PRAGMA wal_autocheckpoint=0");
+            sql.execute("INSERT INTO chunks(source,dimension,x,y,update_time,update_source) VALUES "
+                    + "('source:a','minecraft:overworld',3,4,100,'world_mirror')");
             assertTrue(Files.size(wal) > 0);
             String walDigest = FileProof.sha256(wal);
             String shmDigest = FileProof.sha256(shm);
@@ -115,9 +126,10 @@ class ChunkDatabaseCountTest {
         Path stage = folder.resolve("a".repeat(110)).resolve("b".repeat(110)).resolve("stage");
         String source = "source:a", dimension = "minecraft:overworld";
         ChunkPos seed = new ChunkPos(0, 0), capture = new ChunkPos(1, 0);
+        ChunkIndexFixtures.create(world, source);
         try (ChunkDatabase database = ChunkDatabase.open(world, source)) {
             database.recordSeedGeneratedIfMissing(dimension, Set.of(seed));
-            assertTrue(database.recordUpdates(dimension, Map.of(capture, 100L), "world_mirror"));
+            assertTrue(ChunkIndexFixtures.write(database, dimension, Map.of(capture, 100L), "world_mirror"));
             assertTrue(ChunkDatabase.stageWithoutSeedGenerated(
                     world, stage, source, Map.of(dimension, Set.of(seed, capture))));
             assertEquals(2, ChunkDatabase.countAllReadOnly(world, source));

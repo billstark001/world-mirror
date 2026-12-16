@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.MirrorFormat;
+import io.github.billstark001.worldmirror.download.ChunkIndexFixtures;
 import io.github.billstark001.worldmirror.download.MirrorMigrationCoordinator;
 import io.github.billstark001.worldmirror.download.MirrorMigrationPlan;
 import io.github.billstark001.worldmirror.download.WorldGraph;
@@ -63,7 +65,7 @@ class MirrorWorldgenRepairTest {
         write(world, root);
         Path unrelated = Files.writeString(world.resolve("captured-terrain-fixture"), "retain captured data");
         byte[] original = Files.readAllBytes(WorldStructureApi.worldgenDataPath(world));
-        byte[] originalMetadata = Files.readAllBytes(world.resolve(WorldMetadata.FILE_NAME));
+        byte[] originalMetadata = Files.readAllBytes(world.resolve(MirrorFormat.METADATA_FILE));
 
         var plan = MirrorMigrationCoordinator.inspect(world);
         assertEquals(MirrorMigrationPlan.State.OUTDATED, plan.state());
@@ -95,7 +97,7 @@ class MirrorWorldgenRepairTest {
             try (var input = zip.getInputStream(zip.getEntry(relative))) {
                 assertArrayEquals(original, input.readAllBytes());
             }
-            try (var input = zip.getInputStream(zip.getEntry(WorldMetadata.FILE_NAME))) {
+            try (var input = zip.getInputStream(zip.getEntry(MirrorFormat.METADATA_FILE))) {
                 assertArrayEquals(originalMetadata, input.readAllBytes());
             }
         }
@@ -250,7 +252,7 @@ class MirrorWorldgenRepairTest {
         write(world, root);
         byte[] replacement = Files.readAllBytes(generator);
         Files.write(generator, oldGenerator);
-        Path metadata = world.resolve(WorldMetadata.FILE_NAME);
+        Path metadata = world.resolve(MirrorFormat.METADATA_FILE);
         byte[] oldMetadata = Files.readAllBytes(metadata);
         byte[] newMetadata =
                 (Files.readString(metadata) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -304,6 +306,7 @@ class MirrorWorldgenRepairTest {
                 WorldGraph.Role.SYNC, "local:repair");
         metadata.markWorldgenCurrent(SharedConstants.getCurrentVersion().dataVersion().version(),
                 MirrorWorldgenAssets.ASSET_REVISION);
+        ChunkIndexFixtures.create(world, metadata.sourceId);
         assertTrue(metadata.save(world));
         CompoundTag root = read(world);
         CompoundTag flat = TagParser.parseCompoundFully(
@@ -325,7 +328,7 @@ class MirrorWorldgenRepairTest {
 
     private static Map<Path, byte[]> snapshot(Path world) throws Exception {
         Map<Path, byte[]> files = new LinkedHashMap<>();
-        for (String relative : Arrays.asList("level.dat", WorldMetadata.FILE_NAME,
+        for (String relative : Arrays.asList("level.dat", MirrorFormat.METADATA_FILE,
                      "data/minecraft/world_gen_settings.dat", "data/minecraft/world_clocks.dat",
                      "datapacks/worldmirror_environment/pack.mcmeta",
                      "datapacks/worldmirror_environment/data/worldmirror/worldgen/biome/mirror_overworld.json")) {
