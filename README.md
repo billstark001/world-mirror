@@ -1,6 +1,6 @@
 # World Mirror
 
-**Version:** 0.6.0 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4 · **Loader:** Fabric
+**Version:** 0.6.1 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4 · **Loader:** Fabric
 
 A client-side Fabric mod that mirrors the world you are playing on a multiplayer server — or even a singleplayer world — into a standard local save. As you explore, the mod captures client-visible chunk terrain, block entities, best-effort entity snapshots, and opened container contents. Choose the `Saves Folder` output mode to make the mirror appear directly in Minecraft's singleplayer world list.
 

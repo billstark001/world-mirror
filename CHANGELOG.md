@@ -28,7 +28,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
-## [Unreleased]
+## [0.6.1] — 2026-12-16
 
 ### Added
 
