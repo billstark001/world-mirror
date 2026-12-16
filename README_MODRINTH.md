@@ -97,6 +97,7 @@ If applying a conflict fails, its incoming version remains pending. A newer vers
 | 26.1.2    | Java 25 or newer |
 | 26.2      | Java 25 or newer |
 | 26.3      | Java 25 or newer |
+| 26.4      | Java 25 or newer |
 
 Install:
 

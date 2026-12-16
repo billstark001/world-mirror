@@ -105,7 +105,10 @@ public class ExportNearbyScreen extends Screen {
     }
 
     @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
+#elif MC_VERSION >= 260102
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         super.extractRenderState(context, mouseX, mouseY, delta);
 #else

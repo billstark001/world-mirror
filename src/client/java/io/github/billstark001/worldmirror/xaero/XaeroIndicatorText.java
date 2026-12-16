@@ -22,7 +22,10 @@ public final class XaeroIndicatorText {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!XaeroIndicator.isXaeroMap(screen))
                 return;
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+            ScreenEvents.afterExtract(screen).register((map, graphics)
+                                                               ->
+#elif MC_VERSION >= 260102
             ScreenEvents.afterExtract(screen).register((map, graphics, mouseX, mouseY, delta)
                                                                ->
 #else

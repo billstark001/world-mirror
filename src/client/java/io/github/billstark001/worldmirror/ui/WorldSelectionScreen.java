@@ -21,7 +21,11 @@ import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+#if MC_VERSION >= 260400
+import net.minecraft.client.gui.GuiPipeline;
+#else
 import net.minecraft.client.renderer.RenderPipelines;
+#endif
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -428,7 +432,11 @@ public final class WorldSelectionScreen extends StatusScreenApi {
         }
 
         @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+        public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+            int mouseX = graphics.mouseX();
+            int mouseY = graphics.mouseY();
+#elif MC_VERSION >= 260102
         public void extractContent(
                 GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float delta) {
 #else
@@ -440,8 +448,13 @@ public final class WorldSelectionScreen extends StatusScreenApi {
             int textWidth = getContentWidth();
             var content = presentation(choice);
             if (!choice.isAction()) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, icon(choice), x, y, 0, 0, ICON_SIZE, ICON_SIZE,
-                        ICON_SIZE, ICON_SIZE);
+                graphics.blit(
+#if MC_VERSION >= 260400
+                        GuiPipeline.TEXTURED,
+#else
+                        RenderPipelines.GUI_TEXTURED,
+#endif
+                        icon(choice), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
                 x += ICON_SIZE + 3;
                 textWidth -= ICON_SIZE + 3;
             }

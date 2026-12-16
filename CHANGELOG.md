@@ -30,6 +30,10 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ## [Unreleased]
 
+### Added
+
+- [fabric-26.4] Support Minecraft 26.4 with the matching Xaero World Map Bridge 0.2.1 artifact, native save codecs, GUI extraction and render API adapters. Use the stable 26.4 artifact; 26.4.1 prereleases are not part of this target.
+
 ### Changed
 
 - Migrate metadata schema 2 and index version 0 together to metadata schema 3 and index version 1, preserving history, source rules and legacy receipts. Keep paired backups and refuse mismatched or missing current indexes.

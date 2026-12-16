@@ -26,8 +26,13 @@ final class EnumDropdownGuiApi {
         return new ReadOnlyDropdownTopCell<>(value, label) {
             @Override
 #if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+            public void extractRenderState(
+                    GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+#else
             public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int x,
                     int y, int width, int height, float delta) {
+#endif
                 RenderModel model = layout(x, y, width, height);
                 var font = Minecraft.getInstance().font;
                 graphics.text(font, model.text(), model.textX(), model.y(), model.color(), false);

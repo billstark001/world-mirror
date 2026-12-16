@@ -33,8 +33,12 @@ final class WorldClockData {
             WorldClocks.OVERWORLD,
             Holder.Reference.createStandAlone(WORLD_CLOCK_LOOKUP, WorldClocks.OVERWORLD), WorldClocks.THE_END,
             Holder.Reference.createStandAlone(WORLD_CLOCK_LOOKUP, WorldClocks.THE_END));
-    private static final RegistryOps<Tag> WORLD_CLOCK_OPS =
-            RegistryOps.create(NbtOps.INSTANCE, new RegistryOps.RegistryInfoLookup() {
+    private static final RegistryOps<Tag> WORLD_CLOCK_OPS = RegistryOps.create(NbtOps.INSTANCE,
+#if MC_VERSION >= 260400
+            new HolderGetter.Provider() {
+#else
+            new RegistryOps.RegistryInfoLookup() {
+#endif
                 @Override
                 @SuppressWarnings("unchecked")
                 public <T> Optional<HolderGetter<T>> lookup(

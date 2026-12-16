@@ -1,6 +1,6 @@
 # World Mirror
 
-**Version:** 0.6.0 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3 · **Loader:** Fabric
+**Version:** 0.6.0 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4 · **Loader:** Fabric
 
 A client-side Fabric mod that mirrors the world you are playing on a multiplayer server — or even a singleplayer world — into a standard local save. As you explore, the mod captures client-visible chunk terrain, block entities, best-effort entity snapshots, and opened container contents. Choose the `Saves Folder` output mode to make the mirror appear directly in Minecraft's singleplayer world list.
 
@@ -214,14 +214,14 @@ downloaded_worlds/<mirror-name>/
 
 Minecraft's dimension layout differs by target version:
 
-| Target               | Overworld                                 | Nether                                     | End                                     | Custom dimension                  |
-| -------------------- | ----------------------------------------- | ------------------------------------------ | --------------------------------------- | --------------------------------- |
-| 1.21.11              | `<world>/`                                | `<world>/DIM-1/`                           | `<world>/DIM1/`                         | `<world>/dimensions/<ns>/<path>/` |
-| 26.1.2 / 26.2 / 26.3 | `<world>/dimensions/minecraft/overworld/` | `<world>/dimensions/minecraft/the_nether/` | `<world>/dimensions/minecraft/the_end/` | `<world>/dimensions/<ns>/<path>/` |
+| Target                      | Overworld                                 | Nether                                     | End                                     | Custom dimension                  |
+| --------------------------- | ----------------------------------------- | ------------------------------------------ | --------------------------------------- | --------------------------------- |
+| 1.21.11                     | `<world>/`                                | `<world>/DIM-1/`                           | `<world>/DIM1/`                         | `<world>/dimensions/<ns>/<path>/` |
+| 26.1.2 / 26.2 / 26.3 / 26.4 | `<world>/dimensions/minecraft/overworld/` | `<world>/dimensions/minecraft/the_nether/` | `<world>/dimensions/minecraft/the_end/` | `<world>/dimensions/<ns>/<path>/` |
 
 Each dimension directory contains the target version's `region/`, `entities/`, and `poi/` structure. World Mirror also creates the player-data and saved-data directories required by that version.
 
-Minecraft 26.1.2, 26.2, and 26.3 also use `data/minecraft/world_clocks.dat`. World Mirror generates its payload through Minecraft's `PackedClockStates` codec and automatically repairs the exact extra `data.clocks` wrapper produced by World Mirror 0.4.0. Other clock payload shapes are left untouched.
+Minecraft 26.1.2, 26.2, 26.3, and 26.4 also use `data/minecraft/world_clocks.dat`. World Mirror generates its payload through Minecraft's `PackedClockStates` codec and automatically repairs the exact extra `data.clocks` wrapper produced by World Mirror 0.4.0. Other clock payload shapes are left untouched.
 
 World Mirror checks generator contents as well as metadata when opening a mirror or starting a download. A recognized obsolete generator can be backed up and repaired with explicit confirmation, even when its metadata already says it is current. Unreadable or unrecognized generator edits are preserved and require manual review; Minecraft's data-pack safe mode does not convert an obsolete inline generator. Repair retains captured chunks, player data, other dimensions, and valid customized generators. Repeating a completed repair does not create another backup.
 
@@ -318,6 +318,7 @@ Choose the World Mirror JAR that exactly matches your Minecraft version:
 | 26.1.2    | 25 or newer |
 | 26.2      | 25 or newer |
 | 26.3      | 25 or newer |
+| 26.4      | 25 or newer |
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) 0.19.5 or newer.
 2. Install the matching [Fabric API](https://modrinth.com/mod/fabric-api).
@@ -365,7 +366,7 @@ Maintainers should read [CONTRIBUTING.md](CONTRIBUTING.md), especially the proje
 ./gradlew buildAll
 ```
 
-This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Gradle resolves the matching Xaero World Map Bridge from Modrinth Maven using the fixed `${xaero_bridge_version}+<minecraft>-fabric` version and the target's pinned SHA-256; no bridge JAR is stored in this repository. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; compilation, `buildAll`, and IDEA synchronization run the same digest and metadata checks. Local development and CI use the normal Gradle dependency cache. `--offline` requires the matching artifact to be cached already.
+This builds the Fabric targets for Minecraft 1.21.11, 26.1.2, 26.2, 26.3, and 26.4. Each target's artifacts are stored in its `versions/fabric-*/build/libs` directory. Gradle resolves the matching Xaero World Map Bridge from Modrinth Maven using the fixed `${xaero_bridge_version}+<minecraft>-fabric` version and the target's pinned SHA-256; no bridge JAR is stored in this repository. Run `./gradlew verifyBridgeMatrix` when updating a target or its bridge artifact; compilation, `buildAll`, and IDEA synchronization run the same digest and metadata checks. Local development and CI use the normal Gradle dependency cache. `--offline` requires the matching artifact to be cached already.
 
 ### Source and target layout
 
@@ -379,17 +380,17 @@ Loom compiles `main` against common Minecraft classes and compiles the client an
 
 - `src/test/java`: game-dependent regressions compiled and run on each target.
 
-Manifold resolves `#if MC_VERSION` branches inside javac. The value is `major * 10000 + minor * 100 + patch`: 12111, 260102, 260200, and 260300 for the current targets. The processor is a build dependency and is not bundled or required at runtime. Use the Manifold IDE plugin for directive-aware editing and delegate compilation to Gradle. Published source JARs contain the selected target's resolved branches, preserving debug line positions; the 1.21.11 sources are then remapped by Loom, just as before.
+Manifold resolves `#if MC_VERSION` branches inside javac. The value is `major * 10000 + minor * 100 + patch`: 12111, 260102, 260200, 260300, and 260400 for the current targets. The processor is a build dependency and is not bundled or required at runtime. Use the Manifold IDE plugin for directive-aware editing and delegate compilation to Gradle. Published source JARs contain the selected target's resolved branches, preserving debug line positions; the 1.21.11 sources are then remapped by Loom, just as before.
 
 `./gradlew collectArtifacts` runs `buildAll`, verifies entrypoints, Mixins, runtime metadata, bundled dependencies and bytecode levels, then collects only the configured binary JARs into `build/distributions`. `writeTargetManifest` writes the same matrix and exact artifact paths to `build/target-manifest.json` for scripts and CI.
 
-For a Modrinth upload, build all targets and collect only the four distributable JARs in the generated root `build/modrinth` directory:
+For a Modrinth upload, build all targets and collect only the current distributable JARs in the generated root `build/modrinth` directory:
 
 ```powershell
 .\scripts\build-modrinth.ps1
 ```
 
-Use `-SkipBuild` only when the current version's four JARs have already been built.
+Use `-SkipBuild` only when the current version's target JARs have already been built.
 
 ### Development run configurations
 
@@ -416,7 +417,7 @@ For a World Mirror-only startup smoke test, use an empty, separate run directory
 .\gradlew.bat :versions:fabric-26.3:runClient "-PworldMirrorRunDir=build/smoke/26.3"
 ```
 
-Leave `xaeroIntegration` unset and keep that directory's `mods` folder empty. Repeat for all four targets. This verifies actual absence of Xaero and the bridge, separately from integration testing. `worldMirrorRunDir` also applies to generated IDEA clients.
+Leave `xaeroIntegration` unset and keep that directory's `mods` folder empty. Repeat for all supported targets. This verifies actual absence of Xaero and the bridge, separately from integration testing. `worldMirrorRunDir` also applies to generated IDEA clients.
 
 Reloading the Gradle project refreshes the configurations automatically. They can also be rebuilt from a terminal:
 

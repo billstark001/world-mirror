@@ -26,5 +26,13 @@ ext.targets = [
         clientJvmArgs: ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
         worldgenFixtureFrom: "26.2",
         xaeroBridgeSha256: "0cfd6977beda60d9696e02d4d2cc71514905575c9cd6f7406f91232e094d7dd1"
+    ],
+    "26.4": [
+        minecraft: "26.4", javaVersion: 25, mixinJava: "JAVA_25",
+        fabricApi: "0.169.4+26.4", modMenu: "22.0.0-rc.1", clothConfig: "26.4.173",
+        minecraftRange: "~26.4", remapped: false, preprocessorVersion: 260400,
+        clientJvmArgs: ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
+        worldgenFixtureFrom: "26.2",
+        xaeroBridgeSha256: "0c21fa5917cb89c5056d58e34f371a188979bc5720053f3d60e24ff332f5b209"
     ]
 ]

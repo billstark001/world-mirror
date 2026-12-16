@@ -1,6 +1,6 @@
 # In-world overlay rendering checks
 
-Run these checks on Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Use a separate run directory for each target so test saves, options, and external mods cannot affect another target or the normal development world.
+Run these checks on Minecraft 1.21.11, 26.1.2, 26.2, 26.3, and 26.4. Use a separate run directory for each target so test saves, options, and external mods cannot affect another target or the normal development world.
 
 ## Height and color settings
 
@@ -24,10 +24,10 @@ Run these checks on Minecraft 1.21.11, 26.1.2, 26.2, and 26.3. Use a separate ru
 3. From below the box, look up at clouds behind it. Cloud silhouettes must not erase the overlay. Compare fill over clear sky from above and below: the fill must be applied once, not doubled by a second box cap.
 4. View the box from each side and a corner. Keep the one-block-high walls and perimeter; rear walls must not add another layer of fill through the front.
 5. Toggle the interior grid and change opacity. Grid visibility must not change the fill's opacity. On the classic path, the fill must not paint over its grid.
-6. On 26.3 repeat with improved transparency both disabled and enabled. The classic path draws after composition; the improved path uses native OIT. Switching modes must neither duplicate the overlay nor leave stale geometry.
+6. On 26.3 and 26.4 repeat with improved transparency both disabled and enabled. The classic path draws after composition; the improved path uses native OIT. Switching modes must neither duplicate the overlay nor leave stale geometry.
 7. Check F1, the overlay toggle, changing worlds, disconnecting, and exiting. Drawing resources must be released on renderer shutdown.
 
-The classic path retains scene depth testing and does not write overlay depth. Its purpose is a readable coverage overlay; it does not implement full physical transparency for coverage behind nearer water or glass. Native OIT handles those transparent intersections on Minecraft 26.3.
+The classic path retains scene depth testing and does not write overlay depth. Its purpose is a readable coverage overlay; it does not implement full physical transparency for coverage behind nearer water or glass. The improved-transparency path uses native OIT on Minecraft 26.3 and 26.4; verify the transparent intersections above on each target.
 
 ## Large histories, shared buckets, and status semantics
 
@@ -51,4 +51,4 @@ Use only an isolated copy/test fixture, never the player's active save.
 
 ## Retained classic-renderer geometry
 
-On Minecraft 26.2 and the classic path in 26.3, keep the camera position fixed while looking around: uploaded geometry can be reused while view uniforms change. Then move the camera across and below the overlay, change opacity, and replace coverage. Geometry must update, retain sorting and camera-facing walls, and avoid stale vertices. Toggle the overlay off and reload the renderer to check resource release. Repeat the earlier 26.3 OIT checks; retained classic buffers do not replace native improved-transparency submission.
+On Minecraft 26.2 and the classic path in 26.3 and 26.4, keep the camera position fixed while looking around: uploaded geometry can be reused while view uniforms change. Then move the camera across and below the overlay, change opacity, and replace coverage. Geometry must update, retain sorting and camera-facing walls, and avoid stale vertices. Toggle the overlay off and reload the renderer to check resource release. Repeat the earlier OIT checks on 26.3 and 26.4; retained classic buffers do not replace native improved-transparency submission.

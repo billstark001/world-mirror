@@ -14,6 +14,7 @@ import io.github.billstark001.worldmirror.util.WMLogger;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
+import io.github.billstark001.worldmirror.ui.WidgetVisibility;
 #if MC_VERSION >= 260102
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 #else
@@ -127,7 +128,7 @@ public class ChunkMapScreen extends Screen {
                           button.setMessage(viewLabel());
                           loadData(client);
                       }).bounds(6, height - 24, 145, 20).build());
-        mirrorViewButton.visible = ChunkStatusCache.openedTarget(client) != null;
+        WidgetVisibility.set(mirrorViewButton, ChunkStatusCache.openedTarget(client) != null);
 
         // Dialog buttons (hidden initially)
         int dw = 220, dh = 90;
@@ -190,7 +191,7 @@ public class ChunkMapScreen extends Screen {
 
     private void updateTarget(Minecraft client) {
         if (mirrorViewButton != null)
-            mirrorViewButton.visible = ChunkStatusCache.openedTarget(client) != null;
+            WidgetVisibility.set(mirrorViewButton, ChunkStatusCache.openedTarget(client) != null);
         StatusTarget next = selectedTarget(client);
         ResourceKey<Level> dimension =
                 client == null || client.level == null ? Level.OVERWORLD : client.level.dimension();
@@ -213,7 +214,11 @@ public class ChunkMapScreen extends Screen {
     // ── Rendering ─────────────────────────────────────────────────────────────
 
     @Override
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mx = ctx.mouseX();
+        int my = ctx.mouseY();
+#elif MC_VERSION >= 260102
     public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
 #else
     public void render(GuiGraphics ctx, int mx, int my, float delta) {
@@ -280,7 +285,9 @@ public class ChunkMapScreen extends Screen {
 
         if (dialogChunk != null)
             drawConflictDialog(ctx);
-#if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+        super.extractRenderState(ctx);
+#elif MC_VERSION >= 260102
         super.extractRenderState(ctx, mx, my, delta);
 #else
         super.render(ctx, mx, my, delta);
@@ -390,11 +397,11 @@ public class ChunkMapScreen extends Screen {
         if (mirrorViewButton != null)
             mirrorViewButton.active = !visible;
         if (dialogCancelBtn != null)
-            dialogCancelBtn.visible = visible;
+            WidgetVisibility.set(dialogCancelBtn, visible);
         if (dialogOverwriteBtn != null)
-            dialogOverwriteBtn.visible = visible;
+            WidgetVisibility.set(dialogOverwriteBtn, visible);
         if (dialogDiscardBtn != null)
-            dialogDiscardBtn.visible = visible;
+            WidgetVisibility.set(dialogDiscardBtn, visible);
     }
 
     // ── Input handling ────────────────────────────────────────────────────────

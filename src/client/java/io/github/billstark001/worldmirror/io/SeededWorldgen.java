@@ -87,12 +87,18 @@ final class SeededWorldgen {
                 (NoiseBasedChunkGenerator) WorldPresets.createNormalWorldDimensions(NormalPreset.REGISTRIES)
                         .overworld();
         var noise = NormalPreset.REGISTRIES.lookupOrThrow(Registries.NOISE);
-#if MC_VERSION >= 260300
+        var height = LevelHeightAccessor.create(generator.getMinY(), generator.getGenDepth());
+#if MC_VERSION >= 260400
+        var random = RandomState.createForGenerator(noise, seed, generator, height);
+#elif MC_VERSION >= 260300
         var random = RandomState.create(noise, seed, generator.generatorSettings().value());
 #else
         var random = RandomState.create(generator.generatorSettings().value(), noise, seed);
 #endif
-        var height = LevelHeightAccessor.create(generator.getMinY(), generator.getGenDepth());
+#if MC_VERSION >= 260400
+        return (x, z) -> generator.getFirstFreeHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
+#else
         return (x, z) -> generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, height, random);
+#endif
     }
 }

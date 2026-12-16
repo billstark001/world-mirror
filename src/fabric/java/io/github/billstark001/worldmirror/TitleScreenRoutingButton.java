@@ -38,8 +38,9 @@ final class TitleScreenRoutingButton {
             return;
         int y = language.getY();
         var rowWidgets = widgets.stream().filter(widget
-                -> widget instanceof Button && widget.visible && widget.getY() == y
-                        && widget.getHeight() == SIZE);
+                -> widget instanceof Button
+                        && io.github.billstark001.worldmirror.ui.WidgetVisibility.get(widget)
+                        && widget.getY() == y && widget.getHeight() == SIZE);
 #if MC_VERSION >= 260200
         var row = rowWidgets.sorted(Comparator.comparingInt(AbstractWidget::getX)).toList();
         int totalWidth = SIZE + row.stream().mapToInt(widget -> widget.getWidth() + GAP).sum();

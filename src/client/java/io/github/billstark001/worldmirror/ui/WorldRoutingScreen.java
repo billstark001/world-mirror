@@ -137,7 +137,11 @@ public final class WorldRoutingScreen extends WorldMirrorTabbedScreen {
             var text = new net.minecraft.client.gui.components.StringWidget(row.label(), font)
                                .setMaxWidth(width);
             text.setPosition(x, y + (RoutingRow.TEXT_HEIGHT - font.lineHeight) / 2);
+#if MC_VERSION >= 260400
+            addRenderableWidget(text);
+#else
             addRenderableOnly(text);
+#endif
         } else if (row.options().isEmpty()) {
             button(row.label(), row.detail(), x, y, width, row.action());
         } else {

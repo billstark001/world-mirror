@@ -6,7 +6,7 @@ Install the pinned development tools with Node.js 22.17 or newer and `npm ci`. R
 
 ClangFormat applies the same Java style to the mod, tests, build scripts, and `world-mirror-format`, including sources with Manifold directives. Prettier formats JSON, workflow YAML, and Markdown while preserving prose wrapping. Gradle and PowerShell files get whitespace cleanup. Changelogs are excluded to preserve the release scripts' heading and separator conventions. Generated output, bundled binaries, and Gradle Wrapper files are also outside the formatter's scope.
 
-The root `.clang-format`, `.prettierrc.json`, and npm lockfile are the shared rules for editors and CI. Use the repository command before handing off a change; avoid applying an IDE formatter or import sorter across `#if` branches. When changing Java formatting rules, compile all four targets and verify that Manifold projections preserve string literals, text blocks, and token order.
+The root `.clang-format`, `.prettierrc.json`, and npm lockfile are the shared rules for editors and CI. Use the repository command before handing off a change; avoid applying an IDE formatter or import sorter across `#if` branches. When changing Java formatting rules, compile all supported targets and verify that Manifold projections preserve string literals, text blocks, and token order.
 
 After `npm run format`, run `./gradlew lintJava`. Java files in the mod, Format, tests, and build scripts are limited to 500 physical lines (including comments, blank lines, and Manifold directives) and four levels of nested control flow. `if`, loops, `try`, `switch`, and `synchronized` each add a level. `else if` stays at the preceding `if`'s level, while each method, lambda, and class body starts at depth zero. For conditional source, the lint parses each distinct form the repository uses and reports the original source location. CI runs the format check before the build's Java lint.
 
@@ -82,7 +82,7 @@ An older revision or data version requires an approved upgrade: back up the affe
 
 Generator contents must also be checked when metadata is current. Cache only bounded classification results by file version; do not retain decoded world NBT. Perform entry checks off the client thread and re-read under the native world lease before an approved repair. Recognize released obsolete encodings conservatively, preserve valid customizations and unknown dimensions, and refuse unknown invalid generators or future data. Backup ZIPs and staged edits share the same verified source snapshot; verify the staged generator with the native codec before publishing it through `FileTransaction`.
 
-The 26.3 test task depends on `:versions:fabric-26.2:writeWorldgenFixture`. That task runs 26.2 APIs in their own JVM; 26.3 tests copy the generated fixture into temporary worlds and load migrated settings and the embedded data pack through native `WorldLoader`. Keep current-metadata/old-generator, interrupted rollback, failed staging, unchanged-file cache reuse, and repeated-repair coverage alongside these cross-version tests.
+The 26.3 and 26.4 test tasks depend on `:versions:fabric-26.2:writeWorldgenFixture`. That task runs 26.2 APIs in their own JVM; each newer target's tests copy the generated fixture into temporary worlds and load migrated settings and the embedded data pack through that target's native `WorldLoader`. Keep current-metadata/old-generator, interrupted rollback, failed staging, unchanged-file cache reuse, and repeated-repair coverage alongside these cross-version tests.
 
 ## UI control policy
 

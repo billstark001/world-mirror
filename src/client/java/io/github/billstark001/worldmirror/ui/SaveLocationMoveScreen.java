@@ -77,8 +77,13 @@ public final class SaveLocationMoveScreen extends Screen {
 
     @Override
 #if MC_VERSION >= 260102
+#if MC_VERSION >= 260400
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+#else
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
+#endif
         int x = width / 2;
         int y = height / 2;
         graphics.centeredText(font, title, x, y - 50, 0xFFFFFFFF);
