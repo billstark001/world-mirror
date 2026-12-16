@@ -89,6 +89,11 @@ public final class ConflictManager {
         var file = region.file();
         Set<ChunkPos> verified = new HashSet<>();
         try {
+            for (var entry : incoming.entrySet()) {
+                if (entry.getValue() == null || entry.getValue().sizeInBytes() > SNAPSHOT_BYTES)
+                    throw new IOException(
+                            "Pending chunk exceeds the review memory budget: " + entry.getKey());
+            }
             FileProof.requirePlainPath(worldFolder, file);
             synchronized (McaWriteSupport.lockFor(file)) {
                 var changed = changedPending(worldFolder, region, incoming, nodeId, verified);

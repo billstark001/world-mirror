@@ -388,8 +388,9 @@ final class TerrainDimensionExport {
             SeedChunkProvenance.strip(chunk);
             if (seeded)
                 SeedTerrainBiomes.repairCapturedBiomes(chunk, dimension);
-            BlockEntityNbtSupport.removeIncompatible(chunk, pos);
-            BlockEntityNbtSupport.applyContainerOverlays(dimension, chunk, containers);
+            boolean existsLocally = local != null && !replaceGenerated;
+            BlockEntityNbtSupport.prepareCapturedChunk(chunk, existsLocally ? local : null, pos, dimension,
+                    containers, materialized.authoritativeEmpty());
             if (decision == Decision.DEFER) {
                 staged.conflicts.add(pos, materialized, receipt);
                 if (staged.conflicts.needsFlush())
@@ -397,9 +398,6 @@ final class TerrainDimensionExport {
                 timings.resolveMergeWriteNs += System.nanoTime() - started;
                 return;
             }
-            boolean existsLocally = local != null && !replaceGenerated;
-            if (existsLocally && !materialized.authoritativeEmpty())
-                BlockEntityNbtSupport.mergeChunkBlockEntities(chunk, local, pos, dimension, containers);
             if (blend && !chunk.contains(SeedTerrainDigest.BLENDING_DATA)
                     && (SeedTerrainBlending.ownsBlend(local, metadata.generation.seedEpoch())
                             || TerrainRegionVerification.bordersUnwritten(

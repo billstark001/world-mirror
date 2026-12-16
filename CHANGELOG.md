@@ -48,6 +48,7 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 - Verify saved seed terrain through the flushed native storage or strict readers after close before updating its derived index. Defer incomplete writes until close and discard observations from a different integrated-server session.
 - Reseal biome, blending and lighting transforms together with their full index records; preserve later equivalent observations and clear uncertain completion times. Recover saved captures before another incoming revision can replace them, and acknowledge successful coordinates when only part of an index comparison succeeds.
 - Reject embedded Xaero bridge classes and nested bridge Mods when verifying release artifacts.
+- Prepare compatible block entities consistently for immediate writes and manually approved captures, preserving explicitly observed empty inventories. Reject oversized pending batches before replacing existing candidates.
 
 ---
 
