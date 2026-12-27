@@ -4,12 +4,14 @@ ext.targets = [
         minecraft: "1.21.11", javaVersion: 21, mixinJava: "JAVA_21",
         fabricApi: "0.141.7+1.21.11", modMenu: "17.0.1", clothConfig: "21.11.169",
         minecraftRange: "~1.21.11", remapped: true, preprocessorVersion: 12111,
+        xaeroBridge: "0.2.1+1.21.11-fabric",
         xaeroBridgeSha256: "3bce18595ee178289e6faaf67565dc3f7175a17762d16669c56cba6afd0ea943"
     ],
     "26.1.2": [
         minecraft: "26.1.2", javaVersion: 25, mixinJava: "JAVA_25",
         fabricApi: "0.155.5+26.1.2", modMenu: "18.0.2", clothConfig: "26.1.170",
         minecraftRange: "~26.1.2", remapped: false, preprocessorVersion: 260102,
+        xaeroBridge: "0.2.1+26.1.2-fabric",
         xaeroBridgeSha256: "ad7a754413aa00c54fe431297217f17fba80dda86423dd48d1b97ebb09d01f03"
     ],
     "26.2": [
@@ -17,6 +19,7 @@ ext.targets = [
         fabricApi: "0.161.2+26.2", modMenu: "20.0.5", clothConfig: "26.2.171",
         minecraftRange: "~26.2", remapped: false, preprocessorVersion: 260200,
         writesWorldgenFixture: true,
+        xaeroBridge: "0.2.1+26.2-fabric",
         xaeroBridgeSha256: "b2b328530c220f12035ad5aae5ef8d07b9b5a0845cba9aba62c3adc316e0e3d4"
     ],
     "26.3": [
@@ -25,6 +28,7 @@ ext.targets = [
         minecraftRange: "~26.3", remapped: false, preprocessorVersion: 260300,
         clientJvmArgs: ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
         worldgenFixtureFrom: "26.2",
+        xaeroBridge: "0.2.1+26.3-fabric",
         xaeroBridgeSha256: "0cfd6977beda60d9696e02d4d2cc71514905575c9cd6f7406f91232e094d7dd1"
     ],
     "26.4": [
@@ -33,6 +37,36 @@ ext.targets = [
         minecraftRange: "~26.4", remapped: false, preprocessorVersion: 260400,
         clientJvmArgs: ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
         worldgenFixtureFrom: "26.2",
+        xaeroBridge: "0.2.1+26.4-fabric", testWorldMap: "sWIT96Fv",
         xaeroBridgeSha256: "0c21fa5917cb89c5056d58e34f371a188979bc5720053f3d60e24ff332f5b209"
+    ],
+    // A test runtime only. Its World Mirror classes must come from the 26.4 JAR.
+    "26.4.1": [
+        minecraft: "26.4.1", artifactTarget: "26.4",
+        fabricApi: "0.170.1+26.4.1", modMenu: "22.0.0-rc.3",
+        preprocessorVersion: 260401,
+        xaeroBridge: "0.2.1+26.4.1-fabric", testWorldMap: "b2k8JmOb",
+        xaeroBridgeSha256: "7a6a36c1a610125bbd86ab701ad6cb6dc5e3dfc25bc0ee1e6606234588a8ec6d"
     ]
 ]
+
+ext.binaryTargets = targets.findAll { !it.value.artifactTarget }
+targets.each { minecraft, target ->
+    if (minecraft != target.minecraft) throw new GradleException("Mismatched runtime key: ${minecraft}")
+    if (target.artifactTarget) {
+        def owner = binaryTargets[target.artifactTarget]
+        if (!owner || owner.remapped) throw new GradleException("Invalid binary target for ${minecraft}")
+        ["javaVersion", "mixinJava", "clothConfig", "minecraftRange", "remapped"].each { key ->
+            if (target.containsKey(key) && target[key] != owner[key]) {
+                throw new GradleException("${minecraft} cannot change the shared binary's ${key}")
+            }
+            target[key] = owner[key]
+        }
+        ["clientJvmArgs", "worldgenFixtureFrom"].each { key ->
+            if (owner.containsKey(key)) target.putIfAbsent(key, owner[key])
+        }
+    }
+}
+binaryTargets.each { minecraft, target ->
+    target.gameVersions = [minecraft] + targets.findAll { it.value.artifactTarget == minecraft }.keySet().toList()
+}

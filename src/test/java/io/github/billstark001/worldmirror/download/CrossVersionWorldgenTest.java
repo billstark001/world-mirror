@@ -30,11 +30,8 @@ class CrossVersionWorldgenTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-#if MC_VERSION >= 260400
-        assertEquals("26.4", SharedConstants.getCurrentVersion().name());
-#else
-        assertEquals("26.3", SharedConstants.getCurrentVersion().name());
-#endif
+        assertEquals(
+                System.getProperty("worldmirror.test.minecraft"), SharedConstants.getCurrentVersion().name());
     }
 
     @Test

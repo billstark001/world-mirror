@@ -8,6 +8,7 @@ dependencies {
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.addAll(["-Xplugin:Manifold", "-AMC_VERSION=${target.preprocessorVersion}"])
 }
+if (target.artifactTarget) return
 
 // Loom's older source remapper cannot parse directives. Resolve them with the
 // same preprocessor before publishing sources, retaining line positions for debug.

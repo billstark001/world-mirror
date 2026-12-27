@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string[]]$ReleaseTargets
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,8 +12,14 @@ $distributionDirectory = [System.IO.Path]::GetFullPath((Join-Path $buildDirector
 $versionsDirectory = Join-Path $repositoryRoot "versions"
 $propertiesPath = Join-Path $repositoryRoot "gradle.properties"
 
-$task = if ($SkipBuild) { "writeTargetManifest" } else { "collectArtifacts" }
-& (Join-Path $repositoryRoot "gradlew.bat") $task
+$task = if ($SkipBuild) { "writeTargetManifest" } else { "releaseChecks" }
+$arguments = @("-p", $repositoryRoot, $task)
+if ($PSBoundParameters.ContainsKey("ReleaseTargets")) {
+    $ReleaseTargets = @(($ReleaseTargets -join ",").Split(",") | ForEach-Object { $_.Trim() })
+    if (-not $ReleaseTargets.Count -or $ReleaseTargets -contains "") { throw "Expected one or more binary IDs." }
+    $arguments += "-PreleaseTargets=$($ReleaseTargets -join ',')"
+}
+& (Join-Path $repositoryRoot "gradlew.bat") @arguments
 if ($LASTEXITCODE -ne 0) { throw "Gradle $task failed with exit code $LASTEXITCODE." }
 
 $manifest = Get-Content -LiteralPath (Join-Path $buildDirectory "target-manifest.json") -Raw | ConvertFrom-Json
@@ -21,6 +28,10 @@ if ($null -eq $versionLine) { throw "Could not find mod_version in $propertiesPa
 $modVersion = ($versionLine -split '=', 2)[1].Trim()
 if ($manifest.version -ne $modVersion) { throw "Target manifest version does not match gradle.properties." }
 $targets = @($manifest.targets)
+if ($ReleaseTargets) {
+    $targets = @($targets | Where-Object { "$($_.loader)-$($_.minecraft)" -cin $ReleaseTargets })
+    if ($targets.Count -ne $ReleaseTargets.Count) { throw "Unknown or duplicate release target." }
+}
 if ($targets.Count -eq 0) { throw "The target manifest is empty." }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -28,8 +39,10 @@ $artifacts = @(
     foreach ($target in $targets) {
         $path = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot $target.artifact))
         $expectedDirectory = [System.IO.Path]::GetFullPath((Join-Path $versionsDirectory "fabric-$($target.minecraft)/build/libs"))
-        if ((Split-Path -Parent $path) -ne $expectedDirectory -or
-            (Split-Path -Leaf $path) -ne "world-mirror-$modVersion+$($target.minecraft)-fabric.jar") {
+        if ($target.loader -cne "fabric" -or $target.minecraft -cnotin $target.gameVersions -or
+            (Split-Path -Parent $path) -ne $expectedDirectory -or
+            (Split-Path -Leaf $path) -cne $target.filename -or
+            $target.filename -cne "world-mirror-$modVersion+$($target.minecraft)-fabric.jar") {
             throw "Unexpected artifact path in target manifest: $path"
         }
         $artifact = Get-Item -LiteralPath $path
@@ -71,4 +84,4 @@ foreach ($artifact in $artifacts) {
 }
 
 Write-Host "Collected $($artifacts.Count) Modrinth upload files in $distributionDirectory"
-$artifacts | ForEach-Object { Write-Host " - $($_.Name)" }
+$targets | ForEach-Object { Write-Host " - $($_.filename) for Minecraft $($_.gameVersions -join ', ')" }

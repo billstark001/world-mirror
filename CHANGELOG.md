@@ -8,6 +8,19 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
+## Unreleased
+
+### Changed
+
+- [fabric-26.4] Build one World Mirror JAR for Minecraft 26.4 and 26.4.1. Each runtime uses its own Fabric API and optional Xaero integration. Keep the original 0.6.1 downloads unchanged.
+- Allow selected binary builds and test every runtime covered by each selected file. Keep the 26.2 upgrade fixture in partial builds.
+
+### Fixed
+
+- Complete nearby-region exports when the selected area contains terrain but no visible non-player entities. Version 0.6.1 could report a failed export after writing the terrain and leave an incomplete save.
+
+---
+
 ## world-mirror-format [0.2.0] — 2026-12-17
 
 ### Added

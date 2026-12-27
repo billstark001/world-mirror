@@ -3,8 +3,8 @@ import groovy.json.JsonSlurper
 import java.util.zip.ZipFile
 
 // Query the producing tasks so collection cannot select stale or source JARs.
-def distributableJars = {
-    targets.collect { minecraft, target ->
+def distributableJars = { binaries ->
+    binaries.collect { minecraft, target ->
         def module = project(":versions:fabric-${minecraft}")
         def producer = module.tasks.named(target.remapped ? "remapJar" : "jar").get()
         def sources = module.tasks.named(target.remapped ? "remapSourcesJar" : "sourcesJar").get()
@@ -18,13 +18,16 @@ tasks.register("writeTargetManifest") {
     group = "help"
     description = "Writes the configured target and artifact list for local and release tooling."
     inputs.property("version", rootProject.mod_version)
+    inputs.property("modId", rootProject.mod_id)
+    inputs.property("archivesName", rootProject.archives_base_name)
     inputs.property("targets", targets)
     def destination = layout.buildDirectory.file("target-manifest.json")
     outputs.file(destination)
     doLast {
         def manifest = [modId: rootProject.mod_id, version: rootProject.mod_version,
-            targets: distributableJars().collect { artifact ->
+            targets: distributableJars(binaryTargets).collect { artifact ->
                 [minecraft: artifact.minecraft, loader: "fabric", javaVersion: artifact.target.javaVersion,
+                 gameVersions: artifact.target.gameVersions, dependencies: ["fabric-api(required)"],
                  artifact: rootProject.relativePath(artifact.file).replace('\\', '/'),
                  filename: artifact.file.name]
             }]
@@ -36,10 +39,10 @@ tasks.register("writeTargetManifest") {
 
 tasks.register("verifyArtifacts") {
     group = "verification"
-    description = "Builds all targets and verifies their distributable contents and runtime metadata."
+    description = "Builds the selected targets and verifies distributable contents and runtime metadata."
     dependsOn("buildAll", "writeTargetManifest")
     doLast {
-        distributableJars().each { artifact ->
+        distributableJars(releaseBinaries).each { artifact ->
             def require = { boolean valid, String message ->
                 if (!valid) throw new GradleException("${artifact.file.name}: ${message}")
             }
@@ -59,9 +62,15 @@ tasks.register("verifyArtifacts") {
                 require(metadata.version == "${rootProject.mod_version}+${artifact.minecraft}-fabric", "incorrect mod version")
                 require(metadata.environment == "client", "incorrect physical side")
                 require(metadata.depends.minecraft == artifact.target.minecraftRange, "incorrect Minecraft requirement")
+                artifact.target.gameVersions.each { runtime ->
+                    require(rootProject.acceptsVersion(metadata.depends.minecraft, runtime),
+                            "Minecraft requirement excludes ${runtime}")
+                }
                 require(metadata.depends.java == ">=${artifact.target.javaVersion}", "incorrect Java requirement")
                 require(metadata.depends.fabricloader == ">=${rootProject.loader_version}", "incorrect loader requirement")
                 require(metadata.depends['cloth-config2'] == ">=${artifact.target.clothConfig}", "incorrect Cloth Config requirement")
+                require(metadata.suggests.xaero_world_map_bridge == ">=${rootProject.xaero_bridge_version}",
+                        "incorrect optional bridge requirement")
                 require(names.contains("LICENSE_${rootProject.archives_base_name}".toString()), "missing mod license")
                 require(names.contains(metadata.icon), "missing icon")
                 metadata.entrypoints.values().flatten().each { entrypoint ->
@@ -134,6 +143,6 @@ tasks.register("collectArtifacts", Sync) {
     group = "distribution"
     description = "Collects only the current, verified distributable JARs."
     dependsOn("verifyArtifacts")
-    from { distributableJars().collect { it.file } }
+    from { distributableJars(releaseBinaries).collect { it.file } }
     into layout.buildDirectory.dir("distributions")
 }

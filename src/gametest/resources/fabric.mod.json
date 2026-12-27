@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "worldmirror_gametest",
+  "version": "1.0.0",
+  "name": "World Mirror packaged client tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "io.github.billstark001.worldmirror.gametest.PackagedClientTest"
+    ]
+  },
+  "depends": {
+    "fabric-client-gametest-api-v1": "*",
+    "worldmirror": "*"
+  }
+}

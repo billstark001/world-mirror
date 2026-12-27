@@ -13,7 +13,7 @@ Use it to archive a build, keep a personal record of an area, or take a permitte
 
 ## Quick start
 
-1. Install the World Mirror JAR that exactly matches your Minecraft version.
+1. Install the World Mirror JAR for your Minecraft version. Minecraft 26.4 and 26.4.1 share the 26.4 file.
 2. Join the world and press **U**. Check that the action bar says World Mirror is active.
 3. Explore the area you want to save. Open chests, barrels, furnaces, and other containers whose inventories you want to keep.
 4. Press **V** when you want an immediate export, then wait for the completion message.
@@ -98,12 +98,13 @@ If applying a conflict fails, its incoming version remains pending. A newer vers
 | 26.2      | Java 25 or newer |
 | 26.3      | Java 25 or newer |
 | 26.4      | Java 25 or newer |
+| 26.4.1    | Java 25 or newer |
 
 Install:
 
-1. [Fabric Loader](https://fabricmc.net/use/) 0.19.5 or newer.
+1. [Fabric Loader](https://fabricmc.net/use/) 0.20.1 or newer.
 2. The matching [Fabric API](https://modrinth.com/mod/fabric-api).
-3. The World Mirror JAR for your exact Minecraft version.
+3. The matching World Mirror JAR. Use the `+26.4-fabric.jar` file on both 26.4 and 26.4.1.
 
 Cloth Config and SQLite JDBC are bundled. [Mod Menu](https://modrinth.com/mod/modmenu) is optional, and LibGui is not required.
 
@@ -114,7 +115,7 @@ World Mirror works without Xaero. To display World Mirror's chunk status on Xaer
 - [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) for your Minecraft version; and
 - the matching Minecraft-version Fabric file from [Xaero World Map Bridge](https://github.com/billstark001/xaero-world-map-bridge/releases).
 
-Use the bridge's matching Fabric file from release 0.2.1 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file.
+Use the bridge's matching Fabric file from release 0.2.1 or newer for every Minecraft version; bridge 0.1.0 restricts newer Xaero releases. For Minecraft 26.3, use a 26.3 build of Xaero's World Map 1.46.2 or newer and the bridge's 26.3 file. For Minecraft 26.4.1, use its dedicated 26.4.1 bridge file with Xaero 1.47.5 or newer.
 
 ## Reporting a performance problem
 

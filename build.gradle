@@ -1,3 +1,11 @@
+import net.fabricmc.loader.api.Version
+import net.fabricmc.loader.api.metadata.version.VersionPredicate
+
+buildscript {
+    repositories { maven { url = "https://maven.fabricmc.net/" } }
+    dependencies { classpath("net.fabricmc:fabric-loader:${loader_version}") { transitive = false } }
+}
+
 plugins {
     id "base"
     id "net.fabricmc.fabric-loom" version "${loom_version}" apply false
@@ -5,6 +13,24 @@ plugins {
 }
 
 apply from: rootProject.file("gradle/targets.gradle")
+
+// Fabric treats a list of predicates as alternatives and a space-separated predicate as a conjunction.
+ext.acceptsVersion = { requirement, String value ->
+    def alternatives = requirement instanceof List ? requirement : [requirement]
+    def version = Version.parse(value)
+    alternatives.any { it instanceof CharSequence && !it.toString().isBlank() &&
+        VersionPredicate.parse(it.toString()).test(version) }
+}
+
+def requested = providers.gradleProperty("releaseTargets").orNull
+def names = requested == null ? binaryTargets.keySet().collect { "fabric-${it}".toString() } :
+        requested.split(",", -1).collect { it.trim() }
+if (names.isEmpty() || names.size() != names.toSet().size() ||
+        names.any { !it.startsWith("fabric-") || !binaryTargets.containsKey(it.substring(7)) }) {
+    throw new GradleException("Expected distinct binary IDs in -PreleaseTargets, got: ${requested}")
+}
+ext.releaseBinaries = binaryTargets.findAll { "fabric-${it.key}".toString() in names }
+def releaseRuntimes = releaseBinaries.values().collectMany { it.gameVersions }
 
 repositories { mavenCentral() }
 
@@ -19,16 +45,17 @@ tasks.register("lintJava", JavaExec) {
     description = "Checks Java source length and control-flow nesting. Run npm run format first."
     classpath = lintClasspath
     mainClass = "scripts/CheckMinecraftJavaLimits.java"
-    args targets.values().collect { it.preprocessorVersion.toString() }
+    args releaseRuntimes.collect { targets[it].preprocessorVersion.toString() }
 }
 tasks.named("check") { dependsOn("lintJava") }
 
 def fabricProjectPaths = targets.keySet().collect { ":versions:fabric-${it}" }
+def selectedPaths = releaseRuntimes.collect { ":versions:fabric-${it}" }
 
 tasks.register("verifyBridgeMatrix") {
     group = "verification"
-    description = "Checks every target's local Xaero bridge JAR and its Fabric metadata."
-    dependsOn(fabricProjectPaths.collect { "${it}:verifyXaeroBridge" })
+    description = "Checks the selected runtimes' pinned Xaero Bridge JARs and Fabric metadata."
+    dependsOn(selectedPaths.collect { "${it}:verifyXaeroBridge" })
 }
 
 tasks.register("cleanIdeaRunConfigurations", Delete) {
@@ -54,19 +81,28 @@ tasks.register("syncIdeaRunConfigurations") {
 
 tasks.register("buildAll") {
     group = "build"
-    description = "Builds every supported Fabric target."
+    description = "Builds the selected binaries and tests them on every covered Fabric runtime."
     dependsOn(tasks.named("check"))
     dependsOn(tasks.named("verifyBridgeMatrix"))
-    dependsOn(fabricProjectPaths.collect { "${it}:build" })
+    dependsOn(releaseRuntimes.collect { runtime ->
+        def task = targets[runtime].artifactTarget ? "check" : "build"
+        ":versions:fabric-${runtime}:${task}"
+    })
 }
 
 targets.each { minecraft, target ->
     project(":versions:fabric-${minecraft}") {
         ext.minecraftTarget = minecraft
         pluginManager.apply(target.remapped ? "net.fabricmc.fabric-loom-remap" : "net.fabricmc.fabric-loom")
-        pluginManager.apply("maven-publish")
+        if (!target.artifactTarget) pluginManager.apply("maven-publish")
         apply from: rootProject.file("gradle/fabric-target.gradle")
     }
 }
 
 apply from: rootProject.file("gradle/artifacts.gradle")
+
+tasks.register("releaseChecks") {
+    group = "verification"
+    description = "Tests, verifies and stages distributable binaries and writes the complete target manifest."
+    dependsOn("collectArtifacts", "writeTargetManifest")
+}

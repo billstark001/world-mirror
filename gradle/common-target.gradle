@@ -7,13 +7,19 @@ base { archivesName = rootProject.archives_base_name }
 loom.splitEnvironmentSourceSets()
 
 sourceSets {
-    main {
-        java.srcDirs = [rootProject.file("src/main/java")]
-        resources.srcDirs = [rootProject.file("src/main/resources")]
-    }
-    client {
-        java.srcDirs = ["client", "fabric"].collect { rootProject.file("src/${it}/java") }
-        resources.srcDirs = [rootProject.file("src/fabric/resources")]
+    if (target.artifactTarget) {
+        // Never shadow the owning binary with classes or descriptors in a runtime-only project.
+        main { java.srcDirs = []; resources.srcDirs = [] }
+        client { java.srcDirs = []; resources.srcDirs = [] }
+    } else {
+        main {
+            java.srcDirs = [rootProject.file("src/main/java")]
+            resources.srcDirs = [rootProject.file("src/main/resources")]
+        }
+        client {
+            java.srcDirs = ["client", "fabric"].collect { rootProject.file("src/${it}/java") }
+            resources.srcDirs = [rootProject.file("src/fabric/resources")]
+        }
     }
     test { java.srcDirs = [rootProject.file("src/test/java")] }
 }
@@ -37,7 +43,7 @@ tasks.withType(JavaCompile).configureEach {
     options.release = target.javaVersion
 }
 java {
-    withSourcesJar()
+    if (!target.artifactTarget) withSourcesJar()
     toolchain.languageVersion = JavaLanguageVersion.of(target.javaVersion)
     sourceCompatibility = JavaVersion.toVersion(target.javaVersion)
     targetCompatibility = JavaVersion.toVersion(target.javaVersion)
@@ -47,7 +53,9 @@ jar {
         rename { "${it}_${rootProject.archives_base_name}" }
     }
 }
-publishing {
+if (target.artifactTarget) {
+    tasks.named("jar") { enabled = false }
+} else publishing {
     publications {
         create("mavenJava", MavenPublication) {
             artifactId = rootProject.archives_base_name

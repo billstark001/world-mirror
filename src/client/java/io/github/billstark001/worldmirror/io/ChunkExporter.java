@@ -194,8 +194,8 @@ public class ChunkExporter {
                 writeEntities(worldFolder, entitySnapshot, progress, db, metadata);
         entityNs = System.nanoTime() - entityStartedNs;
         boolean entityWritesSuccessful = entitySnapshot.entrySet().stream().allMatch(entry -> {
-            Map<ChunkPos, Long> written = entityRevisions.get(entry.getKey());
-            return written != null && written.size() == entry.getValue().size();
+            // Nearby exports include a dimension even when there are no visible non-player entities.
+            return entityRevisions.getOrDefault(entry.getKey(), Map.of()).size() == entry.getValue().size();
         });
         if (recoveredIndex)
             WMLogger.info(

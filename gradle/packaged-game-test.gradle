@@ -1,0 +1,55 @@
+// Launch an isolated Fabric client with exactly one World Mirror binary on the class path.
+def target = rootProject.targets[project.ext.minecraftTarget]
+def owner = project(":versions:fabric-${target.artifactTarget ?: target.minecraft}")
+def producedJar = files(owner.tasks.named("jar", Jar).flatMap { it.archiveFile })
+def supplied = providers.gradleProperty("worldMirrorSmokeJar").orNull
+def candidate = supplied ? files(rootProject.file(supplied)) : producedJar
+def integration = providers.gradleProperty("xaeroIntegration").map { it.toBoolean() }.getOrElse(false)
+def extraMods = files()
+if (integration) {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = "https://api.modrinth.com/maven" } }
+            filter { includeModule("maven.modrinth", "xaeros-world-map") }
+        }
+    }
+    def worldMap = dependencies.create("maven.modrinth:xaeros-world-map:${target.testWorldMap}")
+    worldMap.transitive = false
+    extraMods.from(configurations.detachedConfiguration(worldMap), configurations.xaeroBridge)
+}
+
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "worldmirror_gametest"
+        enableGameTests = false
+        enableClientGameTests = true
+        clearRunDirectory = false
+    }
+}
+configurations.gametestAnnotationProcessor.extendsFrom(configurations.annotationProcessor)
+sourceSets.named("gametest") {
+    java.srcDirs = [rootProject.file("src/gametest/java")]
+    resources.srcDirs = [rootProject.file("src/gametest/resources")]
+    compileClasspath += candidate
+    runtimeClasspath = runtimeClasspath.minus(sourceSets.main.output).minus(sourceSets.client.output)
+            .minus(producedJar) + candidate + extraMods
+}
+def isolatedRun = rootProject.file("build/compatibility/${project.name}-${UUID.randomUUID()}")
+loom.runs.named("clientGameTest") {
+    runDir = isolatedRun.absolutePath
+}
+tasks.named("runClientGameTest", JavaExec) {
+    dependsOn("verifyXaeroBridge")
+    timeout = java.time.Duration.ofMinutes(6)
+    jvmArgs("-XX:ActiveProcessorCount=3")
+    systemProperty "worldmirror.test.minecraft", target.minecraft
+    systemProperty "worldmirror.test.xaero", integration
+    systemProperty "worldmirror.test.withEntity", providers.gradleProperty("worldMirrorTestEntity").getOrElse("false")
+    doFirst {
+        isolatedRun.mkdirs()
+        new File(isolatedRun, "options.txt").text = "maxFps:30\nrenderDistance:4\nsimulationDistance:5\n"
+        systemProperty "worldmirror.test.binary", candidate.singleFile.absolutePath
+        logger.lifecycle("Testing ${candidate.singleFile} on Minecraft ${target.minecraft} in ${isolatedRun}")
+    }
+}

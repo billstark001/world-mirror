@@ -22,8 +22,15 @@ tasks.withType(Test).configureEach {
     dependsOn(writeProbeClasspath)
     inputs.file(probeClasspath)
     systemProperty "worldmirror.test.classpathFile", probeClasspath.get().asFile.absolutePath
+    systemProperty "worldmirror.test.minecraft", target.minecraft
+    if (target.artifactTarget) {
+        def owner = project(":versions:fabric-${target.artifactTarget}")
+        systemProperty "worldmirror.test.binary", owner.tasks.named("jar").get().archiveFile.get().asFile.absolutePath
+    }
 }
 if (target.writesWorldgenFixture) {
+    // Generate the fixture before a long local test run so newer runtimes can start in parallel.
+    tasks.named("test") { shouldRunAfter("writeWorldgenFixture") }
     tasks.register("writeWorldgenFixture", JavaExec) {
         group = "verification"
         description = "Writes a native ${target.minecraft} world for cross-version upgrade tests."

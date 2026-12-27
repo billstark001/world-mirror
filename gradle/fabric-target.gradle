@@ -1,5 +1,5 @@
 def target = rootProject.ext.targets[project.ext.minecraftTarget]
-def bridgeCoordinate = "maven.modrinth:zwHpHXOr:${rootProject.xaero_bridge_version}+${target.minecraft}-fabric"
+def bridgeCoordinate = "maven.modrinth:zwHpHXOr:${target.xaeroBridge}"
 def bridgeArtifact = configurations.create("xaeroBridge") {
     canBeConsumed = false
     canBeResolved = true
@@ -28,7 +28,7 @@ def verifyXaeroBridge = tasks.register("verifyXaeroBridge") {
     group = "verification"
     description = "Checks the published Xaero bridge digest and Minecraft ${target.minecraft} metadata."
     inputs.files(bridgeArtifact)
-    inputs.property("version", rootProject.xaero_bridge_version)
+    inputs.property("version", target.xaeroBridge)
     inputs.property("minecraft", target.minecraft)
     inputs.property("sha256", target.xaeroBridgeSha256)
     doLast {
@@ -46,17 +46,15 @@ def verifyXaeroBridge = tasks.register("verifyXaeroBridge") {
             }
             def metadata = new groovy.json.JsonSlurper().parseText(
                     archive.getInputStream(entry).getText("UTF-8"))
-            def expectedVersion = "${rootProject.xaero_bridge_version}+${target.minecraft}-fabric"
+            def expectedVersion = target.xaeroBridge
             def bridgeVersion = metadata.version?.toString()
-            def minecraftRequirement = metadata.depends?.minecraft?.toString()
+            def minecraftRequirement = metadata.depends?.minecraft
             def xaeroRequirement = metadata.depends?.xaeroworldmap?.toString()
             def minecraftVersion = target.minecraft.toString()
-            def acceptsTarget = minecraftRequirement == minecraftVersion ||
-                    minecraftRequirement == "~${minecraftVersion}" ||
-                    minecraftRequirement == ">=${minecraftVersion}" ||
-                    minecraftRequirement?.startsWith(">=${minecraftVersion} ")
+            def acceptsTarget = rootProject.acceptsVersion(minecraftRequirement, minecraftVersion)
             if (metadata.id != "xaero_world_map_bridge" ||
                     bridgeVersion != expectedVersion || !acceptsTarget ||
+                    !rootProject.acceptsVersion(">=${rootProject.xaero_bridge_version}", bridgeVersion) ||
                     !xaeroRequirement || xaeroRequirement.contains("<")) {
                 throw new GradleException("${bridgeJar.name} is incompatible with Minecraft ${minecraftVersion}: " +
                         "expectedVersion=${expectedVersion}, id=${metadata.id}, version=${bridgeVersion}, " +
@@ -70,10 +68,12 @@ tasks.named("compileClientJava") { dependsOn(verifyXaeroBridge) }
 tasks.named("check") { dependsOn(verifyXaeroBridge) }
 
 loom {
-    mods {
-        "worldmirror" {
-            sourceSet sourceSets.main
-            sourceSet sourceSets.client
+    if (!target.artifactTarget) {
+        mods {
+            "worldmirror" {
+                sourceSet sourceSets.main
+                sourceSet sourceSets.client
+            }
         }
     }
     runs {
@@ -151,6 +151,12 @@ dependencies {
 
     implementation include("org.xerial:sqlite-jdbc:${rootProject.sqlite_version}")
 
+    if (target.artifactTarget) {
+        def owner = rootProject.project(":versions:fabric-${target.artifactTarget}")
+        def binary = files(owner.tasks.named("jar", Jar).flatMap { it.archiveFile })
+        testImplementation binary
+        localRuntime binary
+    }
 }
 
 tasks.register("printRuntimeClasspath") {
@@ -159,4 +165,8 @@ tasks.register("printRuntimeClasspath") {
     doLast {
         configurations.clientRuntimeClasspath.files.each { println it.absolutePath }
     }
+}
+
+if (target.artifactTarget || target.gameVersions.size() > 1) {
+    apply from: rootProject.file("gradle/packaged-game-test.gradle")
 }
