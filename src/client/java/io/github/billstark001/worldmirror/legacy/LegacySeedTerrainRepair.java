@@ -326,9 +326,7 @@ public final class LegacySeedTerrainRepair {
 
         private boolean indexedCapture(ChunkPos pos) {
             var row = sources.get(pos);
-            return row != null
-                    && ("world_mirror".equals(row.updateSource())
-                            || ChunkIndexStore.REPLAY_IMPORT.equals(row.updateSource()));
+            return row != null && ChunkIndexStore.isCaptureSource(row.updateSource());
         }
 
         private CompoundTag read(ChunkPos pos) throws IOException {

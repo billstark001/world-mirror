@@ -29,6 +29,15 @@ public final class SeedTerrainDigest {
 
     private SeedTerrainDigest() {}
 
+    /** Schema 1 never covered the protochunk noise container. Such a baseline cannot authorize deletion. */
+    public static boolean verifies(Map<String, Object> chunk, String baseline) {
+        for (Object item : list(chunk.get("sections"))) {
+            if (item instanceof Map<?, ?> section && section.containsKey("noise_biomes"))
+                return false;
+        }
+        return digest(chunk).equals(baseline);
+    }
+
     /** Numeric wrappers and primitive arrays retain their corresponding NBT tag types. */
     public static String digest(Map<String, Object> chunk) {
         Map<Byte, Map<String, Object>> sections = new TreeMap<>();

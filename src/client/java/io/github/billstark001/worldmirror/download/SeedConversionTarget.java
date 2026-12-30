@@ -139,7 +139,7 @@ record SeedConversionTarget(Path folder, String expectedNodeId, MirrorTarget exi
         }
     }
 
-    private static boolean isCurrentOwnedVoid(Path root) throws IOException {
+    static boolean isCurrentOwnedVoid(Path root) throws IOException {
         return Files.isRegularFile(root.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS)
                 && WorldStructureCreator.hasCanonicalVoidGeneration(root)
                 && WorldStructureCreator.hasUnmodifiedVoidAssets(root);

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
@@ -279,7 +280,7 @@ class SeedConversionTest {
         var malformedPos = new ChunkPos(12, 1);
         var validPos = new ChunkPos(20, 20);
         var partial = terrain("minecraft:stone", "minecraft:plains");
-        partial.putString("Status", "minecraft:biomes");
+        partial.putString(TerrainChunkNbt.statusKey(partial), "minecraft:biomes");
         var empty = terrain("minecraft:air", "minecraft:plains");
         var malformed = terrain("minecraft:stone", "minecraft:plains");
         malformed.putString(SeedTerrainDigest.BLENDING_DATA, "invalid");
@@ -481,7 +482,7 @@ class SeedConversionTest {
         var chunk = new CompoundTag();
         chunk.put("sections", sections);
         chunk.putInt("DataVersion", dataVersion);
-        chunk.putString("Status", "minecraft:full");
+        chunk.putString(TerrainChunkNbt.statusKey(chunk), "minecraft:full");
         return chunk;
     }
 

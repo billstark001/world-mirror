@@ -88,7 +88,7 @@ No-schema receipts retain their historical proof algorithm through `legacy.Legac
 
 ## APIs and integration
 
-Format **0.2.0** is the coherent API boundary for the expanded `ChunkRecord`, `ChunkUpdate`, `CaptureReceipt`, `Assessment` and verified publication contracts. JVM clients compiled against 0.1.x must rebuild against 0.2.0; compatibility constructors and aliases are not retained. Saved data remains readable through explicit legacy readers. Mod and Toolkit both use the shared record directly.
+Format **0.2.0** introduced the expanded `ChunkRecord`, `ChunkUpdate`, `CaptureReceipt`, `Assessment` and verified publication contracts. JVM clients compiled against 0.1.x must rebuild against 0.2.1. The current API has no compatibility constructors or aliases. Saved data remains readable through explicit legacy readers. Mod and Toolkit both use the shared record directly.
 
 `publishVerified(dimension, expectedRows, savedRows)` compares every complete prior row, including NULL values; an absent expected row requires the current row to be absent. It returns coordinates that failed comparison. The caller must already have verified native terrain under the save lease. A batch is one SQLite transaction; callers acknowledge successful coordinates and retain the returned comparison failures. A present saved coordinate with a NULL row removes a verified obsolete claim. Legacy imports express unknown provenance and cannot authorize replacing player content.
 
@@ -98,7 +98,15 @@ Immediate and deferred captures share the same compatible block-entity preparati
 
 The shared chunk map can select a saved target and dimension independently of a live source connection. Viewing a target grants no write authority: the currently opened save remains unavailable for approval, and previews and submissions still acquire its native save lease and revalidate the frozen evidence.
 
-For ReplayMod imports use Toolkit **0.1.3** or later with metadata schema 3. Toolkit previews and replans under the native save lock, then verifies files before committing full index records. Its slot fingerprint remains separate from shared NBT digests. Older saves must first complete the mod's paired storage migration.
+For ReplayMod imports use Toolkit **0.1.4** or later with metadata schema 3. Toolkit previews and replans under the native save lock, then verifies files before committing full index records. Its slot fingerprint remains separate from shared NBT digests. Older saves must first complete the mod's paired storage migration.
+
+## Terrain evidence and offline recovery
+
+Format 0.2.1 retains metadata 3, index 1, receipt 2, input digest v1 and the existing row codec. World generation asset revision 4 is independent of every storage version. An approved void asset refresh advances the target data version and global asset revision after staged verification. It does not start a new seed batch or advance a cleanup revision. A cleanup revision is interpreted only within its generation mode. A newer cleanup revision blocks both a managed refresh and a seed operation.
+
+The v1 input hash keeps its released capital-`Status` rule for tickless LastUpdate and its exclusion of the historical replay envelope. Payload verification still includes all installed fields except the self-referential digest. A newer equivalent observation can therefore have a different input hash from the installed receipt. Schema-one seed terrain hashes do not cover `noise_biomes`. Both hosts decline to authorize replacement from such a baseline when that container is present.
+
+Toolkit recovery works in a new copy with a reviewed fingerprint. It rechecks the selected replay observations and files, verifies the newly sealed payloads by reading them back and conditionally publishes matching index rows. It keeps the observation time and existing input evidence. Missing historical baselines stay unknown. Estimated sections are recorded separately in the repair report. Neither replay restoration nor distant-terrain inspection is a metadata migration.
 
 ## Migration and recovery
 

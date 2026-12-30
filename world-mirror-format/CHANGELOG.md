@@ -2,6 +2,16 @@
 
 Releases are listed newest first by release date, after unreleased changes. Use Added, Changed, and Fixed categories where applicable. Keep the root `world-mirror-format` sections synchronized with this file. Document changes that belong to one consumer in that consumer's changelog.
 
+## [0.2.1] — 2026-12-30
+
+### Added
+
+- Share generation metadata validation, packed palette index checks, biome remapping and capture-source classification between the mod and Toolkit. The container adapter supplies the sample count.
+
+### Fixed
+
+- Protect terrain with noise biomes from replacement based on an incomplete seed fingerprint. Existing digests, metadata, index and receipt versions stay unchanged.
+
 ## [0.2.0] — 2026-12-17
 
 ### Added

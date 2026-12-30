@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 import io.github.billstark001.worldmirror.download.ExportStatus;
 import io.github.billstark001.worldmirror.util.ChunkRegionIndex;
@@ -173,7 +174,7 @@ final class ChunkBucketIndex {
         ChunkRecord saved = fact.saved();
         var live = fact.live();
         boolean mirror = saved != null && "world_mirror".equals(saved.updateSource());
-        boolean historical = saved != null && ChunkMapStyle.usesCaptureTimeGradient(saved.updateSource());
+        boolean historical = saved != null && ChunkIndexStore.isCaptureSource(saved.updateSource());
         return new Summary(saved, mirror ? saved.updateTime() : Long.MIN_VALUE, historical, fact.conflict(),
                 live, live == null ? Long.MIN_VALUE : live.capturedAtMs(),
                 live != null && live.state() == LiveChunkStatusSnapshot.State.PENDING_CAPTURE,
@@ -246,7 +247,7 @@ final class ChunkBucketIndex {
                 if ("world_mirror".equals(saved.updateSource())) {
                     newestMirrorTime = Math.max(newestMirrorTime, saved.updateTime());
                 }
-                historicalCoverage |= ChunkMapStyle.usesCaptureTimeGradient(saved.updateSource());
+                historicalCoverage |= ChunkIndexStore.isCaptureSource(saved.updateSource());
             }
             conflict |= fact.conflict();
             var record = fact.live();

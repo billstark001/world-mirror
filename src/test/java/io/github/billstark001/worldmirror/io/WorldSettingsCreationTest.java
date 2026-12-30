@@ -45,7 +45,14 @@ class WorldSettingsCreationTest {
             CompoundTag settings = dimensions.getCompoundOrEmpty(definition.dimensionType())
                                            .getCompoundOrEmpty("generator")
                                            .getCompoundOrEmpty("settings");
-            NoiseGeneratorSettings.DIRECT_CODEC.parse(NbtOps.INSTANCE, settings).getOrThrow();
+            var codec = NoiseGeneratorSettings.DIRECT_CODEC;
+            var decoded = codec.parse(NbtOps.INSTANCE, settings).getOrThrow();
+            assertEquals(SharedConstants.getCurrentVersion().dataVersion().version()
+                            < TerrainChunkNbt.BLOCK_BIOMES_VERSION,
+                    settings.contains("default_block"));
+            if (SharedConstants.getCurrentVersion().dataVersion().version()
+                    >= TerrainChunkNbt.BLOCK_BIOMES_VERSION)
+                assertEquals(settings, codec.encodeStart(NbtOps.INSTANCE, decoded).getOrThrow());
         }
     }
 

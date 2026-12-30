@@ -1,6 +1,14 @@
-# World Mirror Format 0.2.0
+# World Mirror Format 0.2.1
 
 Java 21+ metadata, index, receipt, and terrain-digest contracts shared by World Mirror and its standalone Toolkit. Runtime code has no Minecraft, Fabric, JSON, or SQLite-driver dependency. The host supplies a JDBC connection and portable typed-NBT maps.
+
+## Portable terrain contract
+
+`PackedPalette` reads and writes non-spanning cells. `BiomePalette` validates a palette against an explicit cell count, compares samples and remaps the dimension’s `MirrorBiome` when the mirror pack is removed. A singleton has no data array. Unchanged palettes retain their representation, and merging duplicate IDs recomputes the index width. `ChunkIndexStore.isCaptureSource` identifies recorded observations for display and terrain protection.
+
+The mod owns vanilla serialization, generator upgrades and save transactions. Toolkit owns offline file adapters, replay evidence and third-party cache diagnostics. Each host selects the appropriate container and sample count from the chunk’s native data version. See the [module boundaries](../CONTRIBUTING.md#module-responsibilities).
+
+Version 0.2.1 preserves all storage versions. `SeedTerrainDigest.verifies` declines a schema-one baseline for a section with a noise biome container. The previously released digest bytes remain unchanged.
 
 ## Consumption and compatibility
 
@@ -16,13 +24,13 @@ repositories {
     }
 }
 dependencies {
-    implementation("io.github.billstark001.worldmirror:world-mirror-format:0.2.0")
+    implementation("io.github.billstark001.worldmirror:world-mirror-format:0.2.1")
 }
 ```
 
 Use the Ivy dependency after the corresponding release assets are published, or use a local composite build. `gradle releaseBundle` builds the JAR/source ZIP and SHA-256 checksum. Module tests use JUnit and SQLite as test dependencies only.
 
-**0.2.0 breaks the Java API deliberately.** Recompile and update all consumers. `ChunkRecord` has eleven components, `ChunkUpdate` has six, and `assess` returns an `Assessment`. The old timestamp-only `recordUpdates`, boolean skip API, and `ChunkIndexStore.migrateLegacyTimes` forwarding entry point are removed. There are no old record constructors or result aliases. Use `publishVerified` for current writes and the named legacy owners for actual old-format data. Existing query, seed-index, source-registration, lineage, native graph lease, and region-merge methods retain their responsibilities.
+Consumers upgrading from 0.1.x must recompile for the 0.2 API. Use full `ChunkRecord` and `ChunkUpdate` values, the result of `assess` and `publishVerified` for current writes. Use the named legacy readers for actual old-format data.
 
 The independent format versions are:
 
@@ -113,7 +121,9 @@ Presence flags and optional evidence must agree. A present index cannot encode t
 
 Portable maps preserve NBT numeric wrapper types and primitive arrays; receipt schema/coordinates are `Integer`, times are `Long`, and presence flags are `Byte`. Map order and region compression do not affect hashes.
 
-`ChunkDigests.payloadDigest` hashes every payload field, including receipt scope, input, and approval evidence, excluding **only the receipt's own outer `digest` field**. `inputDigest` uses a separate versioned domain and removes destination capture/seed ownership markers, owned blending metadata, and Replay capture metadata. It ignores `LastUpdate` only for full chunks with empty block and fluid tick lists, matching the existing native equivalence rule. It retains block entities, unknown fields, and other meaningful terrain data. Unequal input hashes do not prove a complete server-side change history.
+`MirrorFormat.validateGeneration` checks the persisted generation fields together. Each host decides which revisions it can read and write.
+
+`ChunkDigests.payloadDigest` hashes every payload field, including receipt scope, input, and approval evidence, excluding **only the receipt's own outer `digest` field**. `inputDigest` uses a separate versioned domain and removes destination capture/seed ownership markers, owned blending metadata, and Replay capture metadata. Input v1 omits `LastUpdate` for full chunks with empty block and fluid tick lists only when the released capital-`Status` field is present. A lowercase `status` alone retains `LastUpdate`. It retains block entities, unknown fields, and other meaningful terrain data. Unequal input hashes do not prove a complete server-side change history.
 
 Old receipts have no schema field and are handled explicitly by `LegacyCaptureReceipt`. Their original node/source/time and complete-payload hash are checked without manufacturing scope, UUIDs, baselines, or approval data. `isLegacy` distinguishes that envelope; unknown schema versions stay errors in the current reader. `LegacyCaptureReceipt.payloadDigest` owns the released envelope-excluding proof algorithm; `SeedTerrainDigest.digest` remains the seed terrain fingerprint. Both use the same internal typed-NBT codec. Common envelope/path constants live in `MirrorFormat`, and the receipt key lives in `CaptureReceipt`; current code has no seed-prefixed receipt facade. Neither historical proof is a substitute for the schema-two payload proof.
 

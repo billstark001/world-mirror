@@ -1,6 +1,6 @@
 package io.github.billstark001.worldmirror.io;
 
-import io.github.billstark001.worldmirror.download.TerrainBitStorage;
+import io.github.billstark001.worldmirror.format.PackedPalette;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.ByteTag;
@@ -50,16 +50,16 @@ final class ChunkBlockEntityStates {
                 return null;
             if (palette.size() == 1)
                 return data.contains("data") ? null : new Section(palette, null, 0);
-            int bits = Math.max(4, TerrainBitStorage.bits(palette.size()));
+            int bits = Math.max(4, PackedPalette.bits(palette.size()));
             long[] words = data.getLongArray("data").orElse(null);
-            return words == null || words.length != TerrainBitStorage.wordCount(4096, bits)
+            return words == null || words.length != PackedPalette.wordCount(4096, bits)
                     ? null
                     : new Section(palette, words, bits);
         }
 
         BlockState at(BlockPos pos) {
             int cell = ((pos.getY() & 15) << 8) | ((pos.getZ() & 15) << 4) | (pos.getX() & 15);
-            int index = bits == 0 ? 0 : TerrainBitStorage.cell(data, bits, cell);
+            int index = bits == 0 ? 0 : PackedPalette.cell(data, bits, cell);
             if (index >= palette.size())
                 return null;
             Tag state = palette.get(index);

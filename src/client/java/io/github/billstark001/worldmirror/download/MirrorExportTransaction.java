@@ -86,7 +86,7 @@ final class MirrorExportTransaction {
         try (WorldWriteLock ignored = WorldWriteLock.acquire(worldFolder)) {
             Path metadataPath = worldFolder.resolve(MirrorFormat.METADATA_FILE);
             var metadataVersion = metadataVersion(metadataPath);
-            MirrorMigrationPlan.Inspection readiness = MirrorMigrationCoordinator.inspect(worldFolder);
+            MirrorMigrationPlan.Inspection readiness = MirrorMigrationCoordinator.inspectFresh(worldFolder);
             if (!readiness.mayCreateOrWriteWithoutMigration()) {
                 WMLogger.warnRateLimited("export-world-unavailable:" + worldFolder, 30_000L,
                         "Mirror export cannot proceed world=" + worldFolder + " state=" + readiness.state());

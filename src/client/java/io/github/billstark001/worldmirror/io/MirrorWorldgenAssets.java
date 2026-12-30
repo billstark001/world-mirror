@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public final class MirrorWorldgenAssets {
     /** Global, monotonically increasing revision shared by every Minecraft target. */
-    public static final int ASSET_REVISION = 3;
+    public static final int ASSET_REVISION = 4;
     /** Minecraft 26.3 moved biome visuals and natural spawning into environment attributes. */
     static final int ENVIRONMENT_ATTRIBUTE_BIOME_FORMAT = 121;
     public static final String PACK_DIRECTORY = "worldmirror_environment";
@@ -30,12 +30,19 @@ public final class MirrorWorldgenAssets {
     /** Installs (or refreshes) the vanilla-readable data pack for a world. */
     public static void install(Path worldFolder, int dataPackFormat) throws IOException {
         Path pack = worldFolder.resolve("datapacks").resolve(PACK_DIRECTORY);
-        for (var entry : documents(dataPackFormat).entrySet())
+        var expected = documents(dataPackFormat);
+        for (var relative : expected.keySet()) {
+            Path file = pack.resolve(relative);
+            FileProof.requirePlainPath(worldFolder, file);
+            FileProof.requirePlainFileIfPresent(file);
+        }
+        for (var entry : expected.entrySet())
             JsonSupport.writeDocument(pack.resolve(entry.getKey()), entry.getValue());
     }
 
-    /** A metadata-free world can only be adopted with the complete, unmodified current pack. */
-    static boolean matchesInstalled(Path worldFolder, int dataPackFormat) throws IOException {
+    /** Adoption requires an exclusive pack. A managed refresh retains unrelated files in the pack. */
+    static boolean matchesInstalled(Path worldFolder, int dataPackFormat, boolean exclusive)
+            throws IOException {
         Path pack = worldFolder.resolve("datapacks").resolve(PACK_DIRECTORY);
         FileProof.requirePlainPath(worldFolder, pack);
         FileProof.requirePlainDirectory(pack);
@@ -49,7 +56,12 @@ public final class MirrorWorldgenAssets {
                 if (Files.isDirectory(item))
                     continue;
                 var model = expected.get(pack.relativize(item));
-                if (model == null || FileProof.requirePlainFile(item).size() > 65536)
+                if (model == null) {
+                    if (exclusive)
+                        return false;
+                    continue;
+                }
+                if (FileProof.requirePlainFile(item).size() > 65536)
                     return false;
                 var disk = JsonSupport.readDocument(item, com.google.gson.JsonObject.class);
                 if (!JsonParser.parseString(JsonSupport.toPrettyJson(model)).equals(disk.value()))

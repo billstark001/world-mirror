@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.util.ChunkRegionIndex;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -75,7 +76,7 @@ public final class ChunkMapProjection {
             if (ExportStatusMarkers.compact(summary.exports()) != 0 || summary.conflict())
                 marks.put(coordinate, summary);
             if (summary.newest() != null
-                    && ChunkMapStyle.usesCaptureTimeGradient(summary.newest().updateSource())) {
+                    && ChunkIndexStore.isCaptureSource(summary.newest().updateSource())) {
                 agingCells.add(new AgingCell(coordinate, summary));
                 validUntil = Math.min(
                         validUntil, ChunkMapStyle.nextFillRefresh(summary.newest(), now, COLOR_REFRESH_MS));

@@ -14,6 +14,12 @@ The preview shows how many void placeholders will be removed and how many retain
 
 Applying a seed switches the save to the native normal preset. World Mirror stores the seed in Minecraft's own generator settings and records the preset, generation batch and settings fingerprint in mirror metadata. It removes its unmodified void datapack and its references from the save's pack selection. It remaps the pack's biome IDs in retained chunks to plains, nether wastes or the End, as appropriate. Captured, imported, and edited terrain is preserved. Applying a first seed requires the owned World Mirror generator and its unmodified pack. Changing an assigned seed preserves the save's pack selection.
 
+World Mirror 0.6.2 uses generation asset revision 4 on every supported Minecraft version. Older void mirrors prompt for a backed-up upgrade. Minecraft 26.4 and 26.4.1 omit the old air default block when saving the generator. World Mirror recognizes the exact earlier encoding and the native resave, and still checks the whole generator and pack before assigning a seed.
+
+The preview validates each retained chunk using its own data version. Older sections store 64 biome samples. Minecraft 26.4 and 26.4.1 store 4,096 block samples and may include a second 64-sample noise grid. Only the mirror pack’s IDs change. An invalid container stops the conversion before publication. The error identifies the dimension, chunk, section and field.
+
+Third-party distant terrain can outlive the generator that produced it. The seed operation leaves those files intact. Use [Toolkit’s offline inspection and copy workflow](https://github.com/billstark001/world-mirror-toolkit/blob/main/docs/dh.md) before considering a rebuild. Distant data may have no surviving counterpart in the vanilla region files.
+
 Verified void placeholders are cleared even if an earlier Minecraft upgrade added vanilla blending data or mixed vanilla biomes into them. Minecraft recalculates saved lighting next to newly generated terrain when those chunks load, regardless of the experimental terrain blending setting.
 
 Minecraft can place features across chunk borders as it generates adjacent terrain. This can change blocks, such as ores, in already downloaded chunks.

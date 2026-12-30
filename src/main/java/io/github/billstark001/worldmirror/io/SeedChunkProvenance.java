@@ -77,7 +77,7 @@ public final class SeedChunkProvenance {
     }
 
     public static Entry baseline(CompoundTag chunk, UUID epoch, int generationDataVersion) {
-        return new Entry(epoch, generationDataVersion, digest(chunk), false);
+        return new Entry(epoch, generationDataVersion, SeedTerrainDigest.digest(terrain(chunk)), false);
     }
 
     public static boolean isUnmodified(CompoundTag chunk, Entry entry) {
@@ -85,7 +85,7 @@ public final class SeedChunkProvenance {
                 || version.intValue() != entry.generationDataVersion())
             return false;
         try {
-            return entry.baseline().equals(digest(chunk));
+            return SeedTerrainDigest.verifies(terrain(chunk), entry.baseline());
         } catch (IllegalArgumentException invalid) {
             return false;
         }
@@ -104,11 +104,11 @@ public final class SeedChunkProvenance {
             chunk.remove(MirrorFormat.ATTACHMENTS);
     }
 
-    private static String digest(CompoundTag chunk) {
+    private static java.util.Map<String, Object> terrain(CompoundTag chunk) {
         var view = new CompoundTag();
         for (String field : java.util.List.of("sections", "block_entities"))
             if (chunk.get(field) != null)
                 view.put(field, chunk.get(field));
-        return SeedTerrainDigest.digest(ChunkNbtFields.read(view));
+        return ChunkNbtFields.read(view);
     }
 }

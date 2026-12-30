@@ -24,6 +24,11 @@ public final class ChunkIndexStore {
     public static final String SEED_GENERATED = "seed_generated";
     public static final int SEED_GENERATED_PRIORITY = 100;
     public static final long SEED_GENERATED_TIME = 0L;
+    /** Stored observations that describe captured terrain rather than local generation. */
+    public static boolean isCaptureSource(String source) {
+        return "world_mirror".equals(source) || REPLAY_IMPORT.equals(source);
+    }
+
     private static final String FIELDS =
             "x,y,update_time,update_source,edit_revision,payload_digest,completed_at,"
             + "base_origin,base_source,base_time,base_digest";

@@ -76,7 +76,11 @@ class SeedTerrainReceiptsTest {
             assertEquals(100L, receipt.input().time());
             assertEquals(entry.getValue().baseOrigin(), receipt.input().origin());
             assertEquals(entry.getValue().baseSource(), receipt.input().source());
-            assertEquals(entry.getValue().baseDigest(), receipt.input().digest());
+            // Input v1 includes LastUpdate when the native tag is lowercase. Reuse keeps
+            // the original receipt while the index carries the later observation.
+            assertEquals(ChunkCaptureReceipt.inputDigest(litChunk(pos, 100L, 1)), receipt.input().digest());
+            assertEquals(
+                    ChunkCaptureReceipt.inputDigest(litChunk(pos, 200L, 1)), entry.getValue().baseDigest());
             assertNull(receipt.approvedBefore());
             assertEquals(transformed(entry.getValue(), digest), afterRows.get(pos));
             assertTrue(receipt.represents(afterRows.get(pos), digest));

@@ -7,7 +7,6 @@ import io.github.billstark001.worldmirror.download.WorldGraph;
 import io.github.billstark001.worldmirror.download.WorldMetadata;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.server.Bootstrap;
@@ -54,7 +53,7 @@ class SeededWorldgenTest {
         assertFalse(WorldStructureApi.hasMirrorDataPack(world));
         var saved = WorldMetadata.loadIfPresent(world).orElseThrow();
         assertEquals(epoch, saved.generation.seedEpoch());
-        assertEquals(WorldMetadata.NORMAL_GENERATION_PRESET, saved.generation.preset());
+        assertEquals(MirrorFormat.NORMAL_GENERATION_PRESET, saved.generation.preset());
         assertTrue(saved.generation.blendTerrain());
         assertFalse(
                 Files.readString(world.resolve(MirrorFormat.METADATA_FILE)).contains(Long.toString(seed)));
@@ -116,8 +115,7 @@ class SeededWorldgenTest {
                                  .getCompoundOrEmpty("settings")
                                  .getCompoundOrEmpty("noise_router");
             for (String field : router.keySet()) {
-                var density = (DoubleTag) router.get(field);
-                router.putFloat(field, (float) density.value());
+                router.putFloat(field, router.getFloat(field).orElseThrow());
             }
         }
         WorldStructureCreator.writeVerifiedWorldData(generationFile, root);

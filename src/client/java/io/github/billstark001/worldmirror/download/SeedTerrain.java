@@ -6,6 +6,7 @@ import io.github.billstark001.worldmirror.download.SeedConversion.Progress;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import io.github.billstark001.worldmirror.io.AnvilReader;
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import io.github.billstark001.worldmirror.io.ChunkAuxiliaryData;
 import io.github.billstark001.worldmirror.io.McaWriteSupport;
 import io.github.billstark001.worldmirror.io.ChunkCaptureReceipt;
@@ -156,7 +157,8 @@ final class SeedTerrain {
             Set<ChunkPos> captured = new HashSet<>();
             for (var entry : rows.entrySet()) {
                 progress.checkpoint();
-                if (present.contains(entry.getKey()) && isCaptured(entry.getValue().updateSource()))
+                if (present.contains(entry.getKey())
+                        && ChunkIndexStore.isCaptureSource(entry.getValue().updateSource()))
                     captured.add(entry.getKey());
             }
             boolean regenerate = operation == SeedConversion.Operation.REGENERATE_BORDER;
@@ -219,9 +221,7 @@ final class SeedTerrain {
                     proof(AnvilReader.externalFile(entities.getParent(), pos));
                     proof(AnvilReader.externalFile(poi.getParent(), pos));
                     CompoundTag chunk = terrain.read(pos);
-                    boolean atPosition =
-                            chunk.getIntOr("xPos", Integer.MIN_VALUE) == SeedTerrainFiles.chunkX(pos)
-                            && chunk.getIntOr("zPos", Integer.MIN_VALUE) == SeedTerrainFiles.chunkZ(pos);
+                    boolean atPosition = TerrainChunkNbt.coordinatesMatch(chunk, pos);
                     if ((chunk.contains("xPos") || chunk.contains("zPos")) && !atPosition)
                         throw new IOException("Terrain coordinates differ from the region slot: " + pos
                                 + " in " + region.file());
@@ -282,6 +282,7 @@ final class SeedTerrain {
                 if (!delete)
                     countRetained(placeholder || source != null || SeedChunkProvenance.read(chunk) != null);
             } else if (operation == SeedConversion.Operation.RESEED) {
+                remap = SeedTerrainBiomes.hasMirrorBiomes(chunk, dimension);
                 countRetained(source != null || SeedChunkProvenance.read(chunk) != null);
             } else if (source != null && !ChunkIndexStore.SEED_GENERATED.equals(source)) {
                 protectedChunks++;
@@ -406,7 +407,7 @@ final class SeedTerrain {
             int[] offsets = {3, 12};
             for (int dz : offsets) {
                 for (int dx : offsets) {
-                    Integer existing = TerrainBitStorage.surfaceHeight(chunk, dx, dz);
+                    Integer existing = SeedTerrainBlending.surfaceHeight(chunk, dx, dz);
                     if (existing == null || samples >= SAMPLE_LIMIT)
                         continue;
                     int proposed = surface.height(pos.getMinBlockX() + dx, pos.getMinBlockZ() + dz);
@@ -434,9 +435,5 @@ final class SeedTerrain {
         if (edit.relight())
             SeedTerrainLighting.invalidate(chunk);
         return chunk;
-    }
-
-    private static boolean isCaptured(String source) {
-        return "world_mirror".equals(source) || ChunkIndexStore.REPLAY_IMPORT.equals(source);
     }
 }

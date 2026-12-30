@@ -34,7 +34,7 @@ public record MirrorTarget(Path folder, String nodeId, String sourceId) {
 
     /** Writers recheck this after acquiring the native lease, immediately before mutation. */
     public void requireCurrent() throws IOException {
-        var inspection = MirrorMigrationCoordinator.inspect(folder);
+        var inspection = MirrorMigrationCoordinator.inspectFresh(folder);
         var metadata = inspection.metadata();
         if (inspection.state() != MirrorMigrationPlan.State.CURRENT || !matches(metadata)) {
             throw new IOException("Unverified mirror target: " + folder + " node=" + nodeId

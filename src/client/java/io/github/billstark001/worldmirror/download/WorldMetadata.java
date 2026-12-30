@@ -15,13 +15,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /** Canonical metadata for a mirror or snapshot saved on disk. */
 public final class WorldMetadata {
-    public static final String NORMAL_GENERATION_PRESET = "minecraft:normal";
     private static final int SEEDED_TERRAIN_REPAIR_REVISION = 3;
-    private static final Pattern SETTINGS_DIGEST = Pattern.compile("[0-9a-f]{64}");
 
     public enum Schema { MISSING, LEGACY, CURRENT, FUTURE, UNMANAGED, UNREADABLE }
     public enum GenerationMode { VOID, SEEDED }
@@ -36,17 +33,8 @@ public final class WorldMetadata {
         }
 
         public Generation {
-            if (mode == null || revision < 0 || assetRevision < 0 || dataVersion < 0 || cleanupRevision < 0) {
-                throw new IllegalArgumentException("Invalid mirror generation");
-            }
-            if (mode == GenerationMode.SEEDED) {
-                if (!NORMAL_GENERATION_PRESET.equals(preset) || settingsDigest == null
-                        || !SETTINGS_DIGEST.matcher(settingsDigest).matches() || seedEpoch == null) {
-                    throw new IllegalArgumentException("Invalid seeded mirror generation");
-                }
-            } else if (preset != null || settingsDigest != null || seedEpoch != null || blendTerrain) {
-                throw new IllegalArgumentException("Seed configuration is invalid for a void mirror");
-            }
+            MirrorFormat.validateGeneration(mode == null ? null : mode.name(), revision, assetRevision,
+                    dataVersion, cleanupRevision, preset, settingsDigest, seedEpoch, blendTerrain);
         }
     }
 
@@ -159,16 +147,9 @@ public final class WorldMetadata {
                 integer(generation, "cleanupRevision", -1),
                 string(generation, "preset", mode == GenerationMode.SEEDED),
                 string(generation, "settingsDigest", mode == GenerationMode.SEEDED),
-                epoch == null ? null : parseEpoch(epoch), bool(generation, "blendTerrain"));
+                epoch == null ? null : MirrorFormat.parseSeedEpoch(epoch), bool(generation, "blendTerrain"));
         metadata.validate();
         return metadata;
-    }
-
-    private static UUID parseEpoch(String value) {
-        UUID epoch = UUID.fromString(value);
-        if (!epoch.toString().equals(value))
-            throw new IllegalArgumentException("Invalid seed epoch");
-        return epoch;
     }
 
     private static boolean bool(JsonObject json, String name) {
@@ -245,16 +226,16 @@ public final class WorldMetadata {
         return generation.revision() < MirrorFormat.WORLDGEN_SCHEMA;
     }
 
-    public boolean hasFutureWorldgenSchema() {
-        return generation.revision() > MirrorFormat.WORLDGEN_SCHEMA;
-    }
-
     public boolean needsWorldgenAssetRefresh(int dataVersion, int assetRevision) {
         return generation.dataVersion() < dataVersion || generation.assetRevision() < assetRevision;
     }
 
-    public boolean hasFutureWorldgenAssets(int dataVersion, int assetRevision) {
-        return generation.dataVersion() > dataVersion || generation.assetRevision() > assetRevision;
+    /** Cleanup revisions belong to their generation mode. A refresh must never reset a newer one. */
+    boolean hasFutureGeneration(int dataVersion, int assetRevision) {
+        int cleanup = generation.mode() == GenerationMode.SEEDED ? SEEDED_TERRAIN_REPAIR_REVISION
+                                                                 : LegacyVoidChunkCleanup.COMPLETED_REVISION;
+        return generation.revision() > MirrorFormat.WORLDGEN_SCHEMA || generation.dataVersion() > dataVersion
+                || generation.assetRevision() > assetRevision || generation.cleanupRevision() > cleanup;
     }
 
     /** Marks both layers of world-generation migration as complete after a successful write. */
@@ -269,7 +250,7 @@ public final class WorldMetadata {
         int cleanup = generation.mode() == GenerationMode.SEEDED ? generation.cleanupRevision()
                                                                  : SEEDED_TERRAIN_REPAIR_REVISION;
         generation = new Generation(GenerationMode.SEEDED, MirrorFormat.WORLDGEN_SCHEMA, 0, dataVersion,
-                cleanup, NORMAL_GENERATION_PRESET, settingsDigest, seedEpoch, blendTerrain);
+                cleanup, MirrorFormat.NORMAL_GENERATION_PRESET, settingsDigest, seedEpoch, blendTerrain);
         modVersion = currentModVersion();
     }
 

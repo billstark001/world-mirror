@@ -1,9 +1,10 @@
 package io.github.billstark001.worldmirror.legacy;
 
 import io.github.billstark001.worldmirror.download.SeedTerrainBiomes;
-import io.github.billstark001.worldmirror.download.TerrainBitStorage;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.SharedConstants;
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
@@ -19,15 +20,14 @@ import java.util.Set;
 /** Checks whether an alpha-converted chunk still contains only the old void or incoming fluid. */
 public final class SeedVoidRepairEvidence {
     private static final Set<String> CHUNK_KEYS = Set.of("DataVersion", "Heightmaps", "InhabitedTime",
-            "LastUpdate", "PostProcessing", "Status", "block_entities", "block_ticks", "entities", "Entities",
-            "fluid_ticks", "isLightOn", "sections", "structures", "xPos", "yPos", "zPos", "carving_mask",
-            SeedTerrainDigest.BLENDING_DATA);
+            "LastUpdate", "PostProcessing", "Status", "status", "block_entities", "block_ticks", "entities",
+            "Entities", "fluid_ticks", "isLightOn", "sections", "structures", "xPos", "yPos", "zPos",
+            "carving_mask", SeedTerrainDigest.BLENDING_DATA);
     private static final Set<String> SECTION_KEYS =
-            Set.of("Y", "SkyLight", "BlockLight", "biomes", "block_states");
-    private static final Set<String> BIOME_KEYS = Set.of("palette", "data");
+            Set.of("Y", "SkyLight", "BlockLight", "biomes", "noise_biomes", "block_states");
     private static final Set<String> TICK_KEYS = Set.of("i", "p", "t", "x", "y", "z");
     private static final Set<String> PRE_TERRAIN =
-            Set.of("empty", "structure_starts", "structure_references", "biomes");
+            Set.of("empty", "structure_starts", "structure_references", "biomes", "noise_biomes");
     private static final Set<String> POST_TERRAIN = Set.of("noise", "surface", "terrain", "carvers",
             "features", "initialize_light", "light", "spawn", "full");
 
@@ -71,7 +71,8 @@ public final class SeedVoidRepairEvidence {
         var flows = new HashMap<Integer, byte[]>();
         for (var entry : currentSections.entrySet()) {
             var section = entry.getValue();
-            if (!matchesBiomes(expectedSections.get(entry.getKey()), section))
+            if (!SeedTerrainBiomes.sameBiomes(
+                        expected, expectedSections.get(entry.getKey()), current, section))
                 return null;
             var cells = SeedVoidRepairFluids.flowingCells(section, dimension.equals(Level.OVERWORLD));
             if (cells == null)
@@ -119,7 +120,7 @@ public final class SeedVoidRepairEvidence {
     }
 
     private static String status(CompoundTag chunk) {
-        String status = chunk.getStringOr("Status", "");
+        String status = TerrainChunkNbt.status(chunk);
         return status.startsWith("minecraft:") ? status.substring("minecraft:".length()) : status;
     }
 
@@ -136,42 +137,17 @@ public final class SeedVoidRepairEvidence {
         if (!(chunk.get("sections") instanceof ListTag list))
             return null;
         Map<Integer, CompoundTag> result = new HashMap<>();
+        var seen = new java.util.HashSet<Byte>();
         for (Tag tag : list) {
             if (!(tag instanceof CompoundTag section) || !SECTION_KEYS.containsAll(section.keySet())
-                    || section.getByte("Y").isEmpty())
+                    || !(section.get("Y") instanceof ByteTag y) || !seen.add(y.value()))
                 return null;
-            if (!section.contains("biomes") && !section.contains("block_states"))
+            if (!section.contains("biomes") && !section.contains("noise_biomes")
+                    && !section.contains("block_states"))
                 continue;
-            if (result.putIfAbsent((int) section.getByteOr("Y", (byte) 0), section) != null)
-                return null;
+            result.put((int) y.value(), section);
         }
         return result;
-    }
-
-    private static boolean matchesBiomes(CompoundTag expected, CompoundTag current) {
-        var oldBiomes = expected.getCompoundOrEmpty("biomes");
-        var newBiomes = current.getCompoundOrEmpty("biomes");
-        var oldPalette = oldBiomes.getListOrEmpty("palette");
-        var newPalette = newBiomes.getListOrEmpty("palette");
-        int oldSize = oldPalette.size();
-        int newSize = newPalette.size();
-        if (oldSize == 0 || newSize == 0 || newSize > 64 || !BIOME_KEYS.containsAll(oldBiomes.keySet())
-                || !BIOME_KEYS.containsAll(newBiomes.keySet()))
-            return false;
-        int oldBits = TerrainBitStorage.bits(oldSize);
-        int newBits = TerrainBitStorage.bits(newSize);
-        long[] oldData = oldBiomes.getLongArray("data").orElse(null);
-        long[] newData = newBiomes.getLongArray("data").orElse(null);
-        if (newSize == 1 ? newBiomes.contains("data")
-                         : newData == null || newData.length != TerrainBitStorage.wordCount(64, newBits))
-            return false;
-        for (int cell = 0; cell < 64; cell++) {
-            int oldIndex = oldSize == 1 ? 0 : TerrainBitStorage.cell(oldData, oldBits, cell);
-            int newIndex = newSize == 1 ? 0 : TerrainBitStorage.cell(newData, newBits, cell);
-            if (newIndex >= newSize || !oldPalette.get(oldIndex).equals(newPalette.get(newIndex)))
-                return false;
-        }
-        return true;
     }
 
     private static boolean hasOnlyFluidTicks(CompoundTag chunk, Map<Integer, byte[]> flows, int x, int z) {

@@ -229,8 +229,7 @@ public final class SeedConversion {
         if (target.existing() == null && request.operation() != Operation.SET)
             throw new IOException("The selected world has no assigned seed");
         int version = SharedConstants.getCurrentVersion().dataVersion().version();
-        if (metadata.hasFutureWorldgenSchema()
-                || metadata.hasFutureWorldgenAssets(version, MirrorWorldgenAssets.ASSET_REVISION))
+        if (metadata.hasFutureGeneration(version, MirrorWorldgenAssets.ASSET_REVISION))
             throw new IOException("This mirror was saved by a newer generation format.");
         boolean seeded = metadata.generation.mode() == WorldMetadata.GenerationMode.SEEDED;
         if (request.operation() == Operation.SET) {

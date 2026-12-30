@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import io.github.billstark001.worldmirror.format.CaptureReceipt;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.AnvilReader;
@@ -78,9 +79,9 @@ class SeedConversionLightingTest {
         lit.getListOrEmpty("sections").getCompoundOrEmpty(0).putByteArray("SkyLight", new byte[2048]);
         var proto = lit.copy();
 #if MC_VERSION >= 260300
-        proto.putString("Status", "minecraft:terrain");
+        proto.putString(TerrainChunkNbt.statusKey(proto), "minecraft:terrain");
 #else
-        proto.putString("Status", "minecraft:carvers");
+        proto.putString(TerrainChunkNbt.statusKey(proto), "minecraft:carvers");
 #endif
         var litPositions = new java.util.HashMap<ChunkPos, CompoundTag>();
         for (int x = 0; x < 7; x++)

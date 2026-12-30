@@ -43,18 +43,25 @@ public final class MirrorMigrationPlan {
         var observed = WorldMetadata.inspect(normalized);
         switch (observed.schema()) {
             case MISSING -> {
+                if (!Files.notExists(
+                            normalized.resolve(LocalWorldIdentity.FILE_NAME), LinkOption.NOFOLLOW_LINKS))
+                    return unavailable(normalized, State.UNMANAGED, null);
                 if (Files.notExists(normalized.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS)) {
                     boolean backup =
                             !Files.notExists(normalized.resolve("level.dat_old"), LinkOption.NOFOLLOW_LINKS);
                     return unavailable(normalized, backup ? State.UNMANAGED : State.NEW, null);
                 }
-                // A copied claim cannot turn an unrelated playable world into a mirror. Only
-                // resume materialization after both level data and our recognized generator exist.
-                boolean owned = MirrorClaim.read(normalized) != null
-                        && Files.isRegularFile(normalized.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS)
-                        && MirrorWorldgenCheck.inspect(normalized).state()
-                                == MirrorWorldgenCheck.State.CURRENT;
-                return unavailable(normalized, owned ? State.NEW : State.UNMANAGED, null);
+                // A decodable custom generator may be retained during approved migration. A copied
+                // claim needs stronger evidence before a writer can resume an unfinished first export.
+                try {
+                    boolean owned = MirrorClaim.read(normalized) != null
+                            && SeedConversionTarget.isCurrentOwnedVoid(normalized)
+                            && MirrorWorldgenCheck.inspectFresh(normalized).state()
+                                    == MirrorWorldgenCheck.State.CURRENT;
+                    return unavailable(normalized, owned ? State.NEW : State.UNMANAGED, null);
+                } catch (IOException | RuntimeException invalid) {
+                    return unavailable(normalized, State.UNMANAGED, null);
+                }
             }
             case UNMANAGED -> {
                 return unavailable(normalized, State.UNMANAGED, null);
@@ -70,8 +77,7 @@ public final class MirrorMigrationPlan {
         }
         boolean formatMigration = observed.schema() == WorldMetadata.Schema.LEGACY;
         WorldMetadata metadata = observed.metadata();
-        if (metadata.hasFutureWorldgenSchema()
-                || metadata.hasFutureWorldgenAssets(dataVersion, MirrorWorldgenAssets.ASSET_REVISION)) {
+        if (metadata.hasFutureGeneration(dataVersion, MirrorWorldgenAssets.ASSET_REVISION)) {
             return noWork(normalized, State.FUTURE, metadata, null);
         }
         try {

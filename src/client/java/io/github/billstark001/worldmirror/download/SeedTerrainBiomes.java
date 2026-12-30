@@ -1,7 +1,12 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.PackedPalette;
+import io.github.billstark001.worldmirror.format.BiomePalette;
+import io.github.billstark001.worldmirror.format.MirrorBiome;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -15,10 +20,8 @@ import net.minecraft.world.level.levelgen.blending.BlendingData;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** Recognizes void terrain and translates owned biome palettes for use without the data pack. */
@@ -27,21 +30,20 @@ public final class SeedTerrainBiomes {
             List.of("block_entities", "entities", "Entities", "block_ticks", "fluid_ticks");
     private static final Set<String> BLENDING_FIELDS = Set.of("min_section", "max_section", "heights");
     private static final Set<String> CHUNK_FIELDS = Set.of("DataVersion", "InhabitedTime", "LastUpdate",
-            "PostProcessing", "Status", "xPos", "yPos", "zPos", "block_entities", "block_ticks", "entities",
-            "Entities", "fluid_ticks", "structures", "sections", "isLightOn", "Heightmaps", "carving_mask",
-            SeedTerrainDigest.BLENDING_DATA);
+            "PostProcessing", "Status", "status", "xPos", "yPos", "zPos", "block_entities", "block_ticks",
+            "entities", "Entities", "fluid_ticks", "structures", "sections", "isLightOn", "Heightmaps",
+            "carving_mask", SeedTerrainDigest.BLENDING_DATA);
     private static final Set<String> SECTION_FIELDS =
-            Set.of("Y", "SkyLight", "BlockLight", "biomes", "block_states");
+            Set.of("Y", "SkyLight", "BlockLight", "biomes", "noise_biomes", "block_states");
     private static final Set<String> BIOME_FIELDS = Set.of("palette", "data");
     private static final Set<String> NATIVE_TERRAIN_STATUS = Set.of("noise", "surface", "terrain", "carvers",
             "features", "initialize_light", "light", "spawn", "full");
     private static final Set<String> HEIGHTMAP_FIELDS = Set.of("WORLD_SURFACE_WG", "OCEAN_FLOOR_WG",
             "WORLD_SURFACE", "OCEAN_FLOOR", "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES");
-    private static final int BIOME_CELLS = 64;
     private static final int OVERWORLD_MIN_SECTION = -4;
     private static final int OVERWORLD_SECTION_COUNT = 24;
     // All three vanilla dimension heights use nine bits per heightmap entry.
-    private static final int HEIGHTMAP_WORDS = TerrainBitStorage.wordCount(256, 9);
+    private static final int HEIGHTMAP_WORDS = PackedPalette.wordCount(256, 9);
 
     private enum BiomeUse { INVALID, VANILLA, MIRROR }
 
@@ -55,24 +57,26 @@ public final class SeedTerrainBiomes {
         if (!hasEmptyContent(chunk, dimension) || !CHUNK_FIELDS.containsAll(chunk.keySet())
                 || !hasEmptyPostProcessing(chunk) || !hasZeroHeightmaps(chunk))
             return false;
-        String mirrorBiome = mirrorBiome(dimension);
+        var mirror = MirrorBiome.forDimension(dimension.identifier().toString());
+        if (mirror == null)
+            return false;
         boolean allowVanilla = dimension.equals(Level.OVERWORLD);
         boolean hasMirrorBiome = false;
         var seen = new HashSet<Byte>();
         for (Tag tag : chunk.getListOrEmpty("sections")) {
             if (!(tag instanceof CompoundTag section) || !SECTION_FIELDS.containsAll(section.keySet()))
                 return false;
-            var y = section.getByte("Y").orElse(null);
-            if (y == null || !seen.add(y))
+            if (!(section.get("Y") instanceof ByteTag height) || !seen.add(height.value()))
                 return false;
-            if (!section.contains("biomes") && !section.contains("block_states"))
+            byte y = height.value();
+            if (!section.contains("biomes") && !section.contains("noise_biomes")
+                    && !section.contains("block_states"))
                 continue;
-            if (!hasOnlyAir(section))
+            int min = allowVanilla ? OVERWORLD_MIN_SECTION : 0;
+            int count = allowVanilla ? OVERWORLD_SECTION_COUNT : 16;
+            if (y < min || y >= min + count || !hasOnlyAir(section))
                 return false;
-            var biomes = section.getCompoundOrEmpty("biomes");
-            if (!BIOME_FIELDS.containsAll(biomes.keySet()))
-                return false;
-            var use = biomeUse(biomes, mirrorBiome, allowVanilla);
+            var use = biomeUse(chunk, section, mirror.id(), allowVanilla);
             if (use == BiomeUse.INVALID)
                 return false;
             hasMirrorBiome |= use == BiomeUse.MIRROR;
@@ -83,8 +87,7 @@ public final class SeedTerrainBiomes {
     /** Also needs a verified void generator, no index or auxiliary data, and a matching capture boundary. */
     public static boolean isNativeVoid(CompoundTag chunk, ResourceKey<Level> dimension) {
         if (!dimension.equals(Level.OVERWORLD) || !hasEmptyContent(chunk, dimension)
-                || !CHUNK_FIELDS.containsAll(chunk.keySet()) || chunk.getIntOr("DataVersion", 0) <= 0
-                || chunk.getLongOr("InhabitedTime", -1L) != 0
+                || !CHUNK_FIELDS.containsAll(chunk.keySet()) || chunk.getLongOr("InhabitedTime", -1L) != 0
                 || chunk.getIntOr("yPos", Integer.MIN_VALUE) != OVERWORLD_MIN_SECTION
                 || !hasEmptyGenerationData(chunk))
             return false;
@@ -118,7 +121,13 @@ public final class SeedTerrainBiomes {
     }
 
     private static boolean hasEmptyContent(CompoundTag chunk, ResourceKey<Level> dimension) {
-        if (chunk == null)
+        if (chunk == null || !TerrainChunkNbt.hasSupportedDataVersion(chunk))
+            return false;
+        var status = TerrainChunkNbt.status(chunk);
+        if (status.startsWith("minecraft:"))
+            status = status.substring("minecraft:".length());
+        if (!NATIVE_TERRAIN_STATUS.contains(status) && !"biomes".equals(status)
+                && !"noise_biomes".equals(status))
             return false;
         for (String key : CHUNK_CONTENT)
             if (nonemptyList(chunk, key))
@@ -140,17 +149,16 @@ public final class SeedTerrainBiomes {
         for (Tag tag : chunk.getListOrEmpty("sections")) {
             if (!(tag instanceof CompoundTag section) || !SECTION_FIELDS.containsAll(section.keySet()))
                 return false;
-            var y = section.getByte("Y").orElse(null);
-            if (y == null || !seen.add(y))
+            if (!(section.get("Y") instanceof ByteTag height) || !seen.add(height.value()))
                 return false;
-            if (!section.contains("biomes") && !section.contains("block_states"))
+            byte y = height.value();
+            if (!section.contains("biomes") && !section.contains("noise_biomes")
+                    && !section.contains("block_states"))
                 continue;
             int index = y - OVERWORLD_MIN_SECTION;
             if (index < 0 || index >= OVERWORLD_SECTION_COUNT || !hasOnlyAir(section))
                 return false;
-            var biomes = section.getCompoundOrEmpty("biomes");
-            if (!BIOME_FIELDS.containsAll(biomes.keySet())
-                    || biomeUse(biomes, null, true) != BiomeUse.VANILLA)
+            if (!section.contains("biomes") || biomeUse(chunk, section, null, true) != BiomeUse.VANILLA)
                 return false;
             terrainCount++;
         }
@@ -158,7 +166,7 @@ public final class SeedTerrainBiomes {
     }
 
     private static boolean hasEmptyGenerationData(CompoundTag chunk) {
-        String status = chunk.getStringOr("Status", "");
+        String status = TerrainChunkNbt.status(chunk);
         if (status.startsWith("minecraft:"))
             status = status.substring("minecraft:".length());
         if (!NATIVE_TERRAIN_STATUS.contains(status) || !hasEmptyPostProcessing(chunk))
@@ -228,36 +236,69 @@ public final class SeedTerrainBiomes {
                 && (!tag.contains("heights") || packed.heights().isPresent());
     }
 
-    private static BiomeUse biomeUse(CompoundTag biomes, String mirrorBiome, boolean allowVanilla) {
-        var palette = biomes.getListOrEmpty("palette");
-        int size = palette.size();
-        if (size == 0 || size > BIOME_CELLS)
+    private static final List<String> CONTAINERS = List.of("biomes", "noise_biomes");
+
+    private static BiomePalette read(CompoundTag chunk, CompoundTag section, String key) {
+        int version = chunk.getIntOr("DataVersion", 0);
+        boolean modern = version >= TerrainChunkNbt.BLOCK_BIOMES_VERSION;
+        if (!TerrainChunkNbt.hasSupportedDataVersion(chunk) || (!modern && key.equals("noise_biomes")))
+            throw new IllegalArgumentException("Unsupported biome container for DataVersion " + version);
+        var container = section.getCompoundOrEmpty(key);
+        if (!BIOME_FIELDS.containsAll(container.keySet()))
+            throw new IllegalArgumentException("Unrecognized biome container fields");
+        var palette = container.getListOrEmpty("palette");
+        var names = new java.util.ArrayList<String>(palette.size());
+        for (Tag tag : palette) {
+            if (!(tag instanceof StringTag name))
+                throw new IllegalArgumentException("Invalid saved biome name");
+            names.add(name.asString().orElseThrow());
+        }
+        var data = container.contains("data")
+                ? container.getLongArray("data").orElseThrow(
+                          () -> new IllegalArgumentException("Invalid biome data tag"))
+                : null;
+        return BiomePalette.read(names, data, modern && key.equals("biomes") ? 4096 : 64);
+    }
+
+    private static BiomeUse biomeUse(
+            CompoundTag chunk, CompoundTag section, String mirrorBiome, boolean allowVanilla) {
+        BiomeUse use = BiomeUse.INVALID;
+        try {
+            for (String key : CONTAINERS) {
+                if (!section.contains(key))
+                    continue;
+                var palette = read(chunk, section, key);
+                for (String name : palette.names()) {
+                    if (!name.equals(mirrorBiome) && (!allowVanilla || !isVanillaBiome(name)))
+                        return BiomeUse.INVALID;
+                }
+                if (mirrorBiome != null && palette.uses(mirrorBiome))
+                    use = BiomeUse.MIRROR;
+                else if (use == BiomeUse.INVALID)
+                    use = BiomeUse.VANILLA;
+            }
+        } catch (IllegalArgumentException invalid) {
             return BiomeUse.INVALID;
-        int mirrorIndex = -1;
-        for (int i = 0; i < size; i++) {
-            String name = palette.getStringOr(i, "");
-            if (name.equals(mirrorBiome) && mirrorIndex == -1)
-                mirrorIndex = i;
-            else if (!allowVanilla || !isVanillaBiome(name))
-                return BiomeUse.INVALID;
         }
-        if (size == 1) {
-            if (biomes.contains("data"))
-                return BiomeUse.INVALID;
-            return mirrorIndex == 0 ? BiomeUse.MIRROR : BiomeUse.VANILLA;
+        return use;
+    }
+
+    /** Legacy repair needs positive, cell-for-cell evidence for every terrain container. */
+    public static boolean sameBiomes(
+            CompoundTag before, CompoundTag expectedSection, CompoundTag current, CompoundTag actualSection) {
+        boolean present = false;
+        try {
+            for (String key : CONTAINERS) {
+                if (!expectedSection.contains(key) && !actualSection.contains(key))
+                    continue;
+                if (!read(before, expectedSection, key).sameSamples(read(current, actualSection, key)))
+                    return false;
+                present = true;
+            }
+        } catch (IllegalArgumentException invalid) {
+            return false;
         }
-        int bits = TerrainBitStorage.bits(size);
-        var data = biomes.getLongArray("data").orElse(null);
-        if (data == null || data.length != TerrainBitStorage.wordCount(BIOME_CELLS, bits))
-            return BiomeUse.INVALID;
-        boolean hasMirrorBiome = false;
-        for (int cell = 0; cell < BIOME_CELLS; cell++) {
-            int index = TerrainBitStorage.cell(data, bits, cell);
-            if (index >= size)
-                return BiomeUse.INVALID;
-            hasMirrorBiome |= index == mirrorIndex;
-        }
-        return hasMirrorBiome ? BiomeUse.MIRROR : BiomeUse.VANILLA;
+        return present;
     }
 
     private static boolean isVanillaBiome(String name) {
@@ -276,85 +317,56 @@ public final class SeedTerrainBiomes {
                         || compound.getStringOr("", "").equals("minecraft:air"));
     }
 
-    private static String mirrorBiome(ResourceKey<Level> dimension) {
-        return dimension.equals(Level.NETHER) ? "worldmirror:mirror_nether"
-                : dimension.equals(Level.END) ? "worldmirror:mirror_end"
-                                              : "worldmirror:mirror_overworld";
-    }
-
-    private static String normalBiome(ResourceKey<Level> dimension) {
-        return dimension.equals(Level.NETHER) ? "minecraft:nether_wastes"
-                : dimension.equals(Level.END) ? "minecraft:the_end"
-                                              : "minecraft:plains";
-    }
-
     static boolean hasMirrorBiomes(CompoundTag chunk, ResourceKey<Level> dimension) throws IOException {
-        boolean result = false;
-        for (Tag tag : chunk.getListOrEmpty("sections")) {
-            if (!(tag instanceof CompoundTag section))
-                throw new IOException("Invalid saved terrain section");
-            for (Tag biome : section.getCompoundOrEmpty("biomes").getListOrEmpty("palette")) {
-                String key = biome.asString().orElseThrow(() -> new IOException("Invalid saved biome name"));
-                if (key.startsWith("worldmirror:")) {
-                    if (!key.equals(mirrorBiome(dimension)))
-                        throw new IOException("Unexpected owned biome " + key);
-                    result = true;
-                }
-            }
-        }
-        return result;
+        return transform(chunk, dimension, false);
     }
 
-    /** PalettedContainer uses non-spanning packed cells. Collapse the palette after replacing our biome. */
     public static void replaceBiomes(CompoundTag chunk, ResourceKey<Level> dimension) throws IOException {
-        for (Tag tag : chunk.getListOrEmpty("sections")) {
-            var section = (CompoundTag) tag;
-            var container = section.getCompoundOrEmpty("biomes");
-            var previous = container.getListOrEmpty("palette");
-            if (!previous.contains(StringTag.valueOf(mirrorBiome(dimension))))
-                continue;
-            ListTag palette = new ListTag();
-            Map<String, Integer> indices = new HashMap<>();
-            int[] remap = new int[previous.size()];
-            for (int i = 0; i < previous.size(); i++) {
-                String key = previous.getStringOr(i, "");
-                if (key.equals(mirrorBiome(dimension)))
-                    key = normalBiome(dimension);
-                Integer existing = indices.get(key);
-                if (existing == null) {
-                    existing = palette.size();
-                    indices.put(key, existing);
-                    palette.add(StringTag.valueOf(key));
-                }
-                remap[i] = existing;
-            }
-            int oldBits = TerrainBitStorage.bits(previous.size());
-            long[] oldData = container.getLongArray("data").orElse(new long[0]);
-            if (oldBits != 0 && oldData.length != TerrainBitStorage.wordCount(64, oldBits))
-                throw new IOException("Invalid biome packed array");
-            int newBits = TerrainBitStorage.bits(palette.size());
-            long[] data = newBits == 0 ? null : new long[TerrainBitStorage.wordCount(64, newBits)];
-            for (int i = 0; i < 64; i++) {
-                int index = oldBits == 0 ? 0 : TerrainBitStorage.cell(oldData, oldBits, i);
-                if (index >= remap.length)
-                    throw new IOException("Invalid biome palette index");
-                if (data != null)
-                    data[i / (64 / newBits)] |= (long) remap[index] << ((i % (64 / newBits)) * newBits);
-            }
-            container.put("palette", palette);
-            if (data == null)
-                container.remove("data");
-            else
-                container.putLongArray("data", data);
-        }
+        transform(chunk, dimension, true);
     }
 
-    /** Terrain captured from a void mirror can still include its datapack's biome identifiers. */
-    public static void repairCapturedBiomes(CompoundTag chunk, ResourceKey<Level> dimension)
+    /** Preview runs the exact transform without installing the result. Also validate unmodified containers. */
+    private static boolean transform(CompoundTag chunk, ResourceKey<Level> dimension, boolean apply)
             throws IOException {
-        if ((dimension.equals(Level.OVERWORLD) || dimension.equals(Level.NETHER)
-                    || dimension.equals(Level.END))
-                && hasMirrorBiomes(chunk, dimension))
-            replaceBiomes(chunk, dimension);
+        if (chunk.contains("sections") && !(chunk.get("sections") instanceof ListTag))
+            throw new IOException("Invalid terrain sections in " + dimension.identifier());
+        boolean changed = false;
+        var seen = new HashSet<Byte>();
+        for (Tag tag : chunk.getListOrEmpty("sections")) {
+            if (!(tag instanceof CompoundTag section) || !(section.get("Y") instanceof ByteTag y)
+                    || !seen.add(y.value()))
+                throw new IOException("Invalid or duplicate section height in " + dimension.identifier()
+                        + " chunk (" + chunk.get("xPos") + ", " + chunk.get("zPos") + ")");
+            for (String key : CONTAINERS) {
+                if (!section.contains(key))
+                    continue;
+                try {
+                    var original = read(chunk, section, key);
+                    var updated = original.forSeededWorld(dimension.identifier().toString());
+                    if (updated == original)
+                        continue;
+                    changed = true;
+                    if (apply)
+                        write(section.getCompoundOrEmpty(key), updated);
+                } catch (IllegalArgumentException invalid) {
+                    throw new IOException("Invalid " + key + " in " + dimension.identifier() + " chunk ("
+                                    + chunk.getIntOr("xPos", 0) + ", " + chunk.getIntOr("zPos", 0)
+                                    + ") section Y=" + section.get("Y") + " - " + invalid.getMessage(),
+                            invalid);
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static void write(CompoundTag container, BiomePalette updated) {
+        var names = new ListTag();
+        for (String name : updated.names()) names.add(StringTag.valueOf(name));
+        container.put("palette", names);
+        var data = updated.data();
+        if (data == null)
+            container.remove("data");
+        else
+            container.putLongArray("data", data);
     }
 }

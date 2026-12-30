@@ -2,9 +2,13 @@ package io.github.billstark001.worldmirror.download;
 
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.io.MirrorWorldgenAssets;
+import io.github.billstark001.worldmirror.io.MirrorWorldgenCheck;
+import io.github.billstark001.worldmirror.io.WorldStructureCreator;
 import io.github.billstark001.worldmirror.util.JsonSupport;
 import io.github.billstark001.worldmirror.legacy.LegacyWorldMetadata;
 import io.github.billstark001.worldmirror.legacy.WorldMetadataUpgrade;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -53,9 +57,28 @@ class MirrorWorldContextTest {
         metadata.save(world);
 
         assertEquals(MirrorWorldContext.State.FUTURE, MirrorWorldContext.inspect(world, 100).state());
-        assertTrue(metadata.hasFutureWorldgenSchema());
-        assertTrue(metadata.hasFutureWorldgenAssets(100, MirrorWorldgenAssets.ASSET_REVISION));
+        assertTrue(metadata.hasFutureGeneration(100, MirrorWorldgenAssets.ASSET_REVISION));
         assertFalse(metadata.needsWorldgenAssetRefresh(100, MirrorWorldgenAssets.ASSET_REVISION));
+    }
+
+    @Test
+    void protectsEachModesCleanupRevisionDuringAnAssetRefresh(@TempDir Path world) throws Exception {
+        createWorld(world);
+        var metadata = metadata();
+        metadata.markWorldgenCurrent(100, MirrorWorldgenAssets.ASSET_REVISION - 1);
+        for (var mode :
+                java.util.List.of(WorldMetadata.GenerationMode.VOID, WorldMetadata.GenerationMode.SEEDED)) {
+            if (mode == WorldMetadata.GenerationMode.SEEDED)
+                metadata.markSeededGeneration(100, "a".repeat(64), java.util.UUID.randomUUID(), false);
+            var g = metadata.generation;
+            assertFalse(metadata.hasFutureGeneration(100, MirrorWorldgenAssets.ASSET_REVISION));
+            metadata.generation = new WorldMetadata.Generation(mode, g.revision(), g.assetRevision(),
+                    g.dataVersion(), g.cleanupRevision() + 1, g.preset(), g.settingsDigest(), g.seedEpoch(),
+                    g.blendTerrain());
+            assertTrue(metadata.save(world));
+            assertEquals(MirrorMigrationPlan.State.FUTURE, MirrorMigrationPlan.inspect(world, 100).state());
+            assertEquals(metadata.generation, WorldMetadata.loadIfPresent(world).orElseThrow().generation);
+        }
     }
 
     @Test
@@ -122,6 +145,37 @@ class MirrorWorldContextTest {
     }
 
     @Test
+    void copiedClaimCannotAdoptCustomGeneratorsAssetsOrLocalIdentities(@TempDir Path world) throws Exception {
+        MirrorClaim.create(world, "mirror:test", "remote:test", "remote:test");
+        createWorld(world);
+        var file = world.resolve(WorldStructureCreator.generationFiles(world).getLast());
+        var original = Files.readAllBytes(file);
+        var root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        var settings = root.contains("data")
+                ? root.getCompoundOrEmpty("data")
+                : root.getCompoundOrEmpty("Data").getCompoundOrEmpty("WorldGenSettings");
+        settings.getCompoundOrEmpty("dimensions")
+                .getCompoundOrEmpty("minecraft:overworld")
+                .getCompoundOrEmpty("generator")
+                .getCompoundOrEmpty("settings")
+                .putInt("sea_level", 42);
+        NbtIo.writeCompressed(root, file);
+        assertEquals(MirrorWorldgenCheck.State.CURRENT, MirrorWorldgenCheck.inspectFresh(world).state());
+        assertEquals(MirrorMigrationPlan.State.UNMANAGED, MirrorMigrationCoordinator.inspect(world).state());
+        Files.write(file, original);
+        assertEquals(MirrorMigrationPlan.State.NEW, MirrorMigrationCoordinator.inspect(world).state());
+        var extra = Files.writeString(world.resolve("datapacks")
+                                              .resolve(MirrorWorldgenAssets.PACK_DIRECTORY)
+                                              .resolve("custom.json"),
+                "{}");
+        assertEquals(
+                MirrorMigrationPlan.State.UNMANAGED, MirrorMigrationCoordinator.inspectFresh(world).state());
+        Files.delete(extra);
+        Files.writeString(world.resolve(LocalWorldIdentity.FILE_NAME), "{}");
+        assertEquals(MirrorMigrationPlan.State.UNMANAGED, MirrorMigrationCoordinator.inspect(world).state());
+    }
+
+    @Test
     void schedulesTheOneTimeVoidCleanupWithoutChangingSchemaOne(@TempDir Path world) {
         createWorld(world);
         WorldMetadata metadata = metadata();
@@ -139,14 +193,14 @@ class MirrorWorldContextTest {
     }
 
     @Test
-    void treatsRevisionTwoAsOutdatedOnEveryTarget(@TempDir Path world) {
+    void treatsRevisionThreeAsOutdatedOnEveryTarget(@TempDir Path world) {
         createWorld(world);
         WorldMetadata metadata = metadata();
-        metadata.markWorldgenCurrent(100, 2);
+        metadata.markWorldgenCurrent(100, 3);
         metadata.save(world);
 
         MirrorMigrationPlan.Inspection inspection = MirrorMigrationPlan.inspect(world, 100);
-        assertEquals(3, MirrorWorldgenAssets.ASSET_REVISION);
+        assertEquals(4, MirrorWorldgenAssets.ASSET_REVISION);
         assertEquals(MirrorMigrationPlan.State.OUTDATED, inspection.state());
         assertEquals(MirrorMigrationPlan.WorldgenWork.REFRESH_VOID_ASSETS, inspection.worldgenWork());
     }

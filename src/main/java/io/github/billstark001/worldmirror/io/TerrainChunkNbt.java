@@ -29,6 +29,19 @@ public final class TerrainChunkNbt {
                 && version.value() <= SharedConstants.getCurrentVersion().dataVersion().version();
     }
 
+    /** First supported release using block-resolution biomes and a lowercase status tag. */
+    public static final int BLOCK_BIOMES_VERSION = 5136;
+
+    public static String statusKey(CompoundTag chunk) {
+        return chunk.getIntOr("DataVersion", 0) >= BLOCK_BIOMES_VERSION ? "status" : "Status";
+    }
+
+    public static String status(CompoundTag chunk) {
+        if (chunk.contains("Status") && chunk.contains("status"))
+            return "";
+        return chunk.getStringOr(statusKey(chunk), "");
+    }
+
     public static boolean equivalent(CompoundTag saved, CompoundTag incoming) {
         if (saved.equals(incoming))
             return true;
@@ -43,8 +56,7 @@ public final class TerrainChunkNbt {
     }
 
     private static boolean isTicklessFull(CompoundTag chunk) {
-        return chunk.getStringOr("Status", "").equals("minecraft:full")
-                && chunk.get("LastUpdate") instanceof LongTag
+        return status(chunk).equals("minecraft:full") && chunk.get("LastUpdate") instanceof LongTag
                 && chunk.get("block_ticks") instanceof ListTag blockTicks && blockTicks.isEmpty()
                 && chunk.get("fluid_ticks") instanceof ListTag fluidTicks && fluidTicks.isEmpty();
     }

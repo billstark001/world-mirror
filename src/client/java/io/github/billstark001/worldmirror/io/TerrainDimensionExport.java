@@ -387,7 +387,7 @@ final class TerrainDimensionExport {
             started = System.nanoTime();
             SeedChunkProvenance.strip(chunk);
             if (seeded)
-                SeedTerrainBiomes.repairCapturedBiomes(chunk, dimension);
+                SeedTerrainBiomes.replaceBiomes(chunk, dimension);
             boolean existsLocally = local != null && !replaceGenerated;
             BlockEntityNbtSupport.prepareCapturedChunk(chunk, existsLocally ? local : null, pos, dimension,
                     containers, materialized.authoritativeEmpty());

@@ -1,12 +1,13 @@
 package io.github.billstark001.worldmirror.io;
 
+import io.github.billstark001.worldmirror.format.MirrorBiome;
 import java.util.List;
 
 /** Version-neutral description consumed by the Minecraft-specific NBT adapters. */
 public final class MirrorWorldgenDefinition {
     /**
-     * A positive density selects {@code default_block} (air). On older game
-     * versions it also avoids the aquifer/fluid branch and its lava fallback.
+     * Positive density selects air via the material rule (26.4+) or default block.
+     * Earlier generators also avoid the aquifer branch and its lava fallback.
      */
     public static final double VOID_FINAL_DENSITY = 1.0D;
 
@@ -18,9 +19,9 @@ public final class MirrorWorldgenDefinition {
             "temperature", "vegetation", "continents", "erosion", "depth", "ridges", "chunk_surface_level");
 
     public static final List<Dimension> DIMENSIONS =
-            List.of(new Dimension("minecraft:overworld", "worldmirror:mirror_overworld", -64, 384, 63, 1, 2),
-                    new Dimension("minecraft:the_end", "worldmirror:mirror_end", 0, 128, 0, 2, 1),
-                    new Dimension("minecraft:the_nether", "worldmirror:mirror_nether", 0, 128, 32, 1, 2));
+            List.of(new Dimension("minecraft:overworld", MirrorBiome.OVERWORLD.id(), -64, 384, 63, 1, 2),
+                    new Dimension("minecraft:the_end", MirrorBiome.END.id(), 0, 128, 0, 2, 1),
+                    new Dimension("minecraft:the_nether", MirrorBiome.NETHER.id(), 0, 128, 32, 1, 2));
 
     private MirrorWorldgenDefinition() {}
 

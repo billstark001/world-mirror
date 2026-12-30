@@ -262,6 +262,7 @@ final class MirrorSeedScreen extends StatusScreenApi {
                 graphics.centered(label("noSamples"), x, top + 52, 0xFFE0E0E0);
             if (preview.warnsAboutTerrain())
                 graphics.centered(label("warning"), x, top + 65, 0xFFFFAA55);
+            graphics.centered(label("externalTerrain"), x, top + 78, 0xFFAAAAAA);
         }
         if (failure != null)
             graphics.centered(Component.literal(font.plainSubstrByWidth(failure, width - 16)), x, height - 47,

@@ -346,9 +346,8 @@ public class ChunkMapScreen extends Screen {
             lines.add(Component.translatable(
                     "screen.worldmirror.chunkmap.updated", formatAge((now - rec.updateTime()) / 1000)));
             lines.add(Component.translatable("screen.worldmirror.chunkmap.source",
-                    "replay_import".equals(rec.updateSource())
-                            ? Component.translatable("screen.worldmirror.chunkmap.source.replayImport")
-                            : Component.literal(rec.updateSource())));
+                    Component.translatableWithFallback(
+                            "screen.worldmirror.chunkmap.source." + rec.updateSource(), rec.updateSource())));
         } else if (live == null && liveSnapshot.exportAt(chunkX, chunkZ) == null) {
             lines.add(Component.translatable("screen.worldmirror.chunkmap.notDownloaded"));
         }

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
@@ -15,7 +16,7 @@ public final class SeedTerrainLighting {
     private static final String SKY_LIGHT = "SkyLight";
     private static final String BLOCK_LIGHT = "BlockLight";
     private static final Set<String> BEFORE_FEATURES = Set.of("empty", "structure_starts",
-            "structure_references", "biomes", "noise", "surface", "carvers", "terrain");
+            "structure_references", "biomes", "noise_biomes", "noise", "surface", "carvers", "terrain");
 
     private SeedTerrainLighting() {}
 
@@ -30,7 +31,7 @@ public final class SeedTerrainLighting {
     }
 
     static boolean awaitsFeatures(CompoundTag chunk) {
-        String status = chunk.getStringOr("Status", "");
+        String status = TerrainChunkNbt.status(chunk);
         if (status.startsWith("minecraft:"))
             status = status.substring("minecraft:".length());
         return BEFORE_FEATURES.contains(status);

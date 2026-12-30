@@ -1,5 +1,7 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
+import io.github.billstark001.worldmirror.format.PackedPalette;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.SharedConstants;
@@ -104,7 +106,7 @@ class SeedTerrainBiomesTest {
         blocks.remove("other_mod:palette");
 
         var heightmaps = new CompoundTag();
-        var heights = new long[TerrainBitStorage.wordCount(256, 9)];
+        var heights = new long[PackedPalette.wordCount(256, 9)];
         heights[0] = 64;
         heightmaps.putLongArray("WORLD_SURFACE", heights);
         chunk.put("Heightmaps", heightmaps);
@@ -123,12 +125,13 @@ class SeedTerrainBiomesTest {
             section.putByte("Y", (byte) y);
             sections.add(section);
         }
+        chunk.remove("Status");
         chunk.putInt("DataVersion", SharedConstants.getCurrentVersion().dataVersion().version());
         chunk.putInt("yPos", -4);
         chunk.putLong("InhabitedTime", 0);
-        chunk.putString("Status", "minecraft:full");
+        chunk.putString(TerrainChunkNbt.statusKey(chunk), "minecraft:full");
         var heightmaps = new CompoundTag();
-        var surface = new long[TerrainBitStorage.wordCount(256, 9)];
+        var surface = new long[PackedPalette.wordCount(256, 9)];
         heightmaps.putLongArray("WORLD_SURFACE", surface);
         chunk.put("Heightmaps", heightmaps);
         assertTrue(SeedTerrainBiomes.isNativeVoid(chunk, Level.OVERWORLD));
@@ -160,6 +163,70 @@ class SeedTerrainBiomesTest {
                         candidates, Set.of(new ChunkPos(-2, 0)), Set.of(new ChunkPos(7, 1))));
     }
 
+    @Test
+    void validatesAndRewritesBothNativeContainersWithoutLosingTheLastSamples() throws Exception {
+        int version = SharedConstants.getCurrentVersion().dataVersion().version();
+        org.junit.jupiter.api.Assumptions.assumeTrue(version >= TerrainChunkNbt.BLOCK_BIOMES_VERSION);
+        var modern = chunk(MIRROR, "minecraft:deep_dark", "minecraft:plains");
+        modern.putInt("DataVersion", version);
+        modern.remove("Status");
+        modern.putString("status", "minecraft:terrain");
+        var words = new long[128];
+        words[127] = 1L << 62;
+        biomeContainer(modern).putLongArray("data", words);
+        var noise = biomeContainer(modern).copy();
+        noise.putLongArray("data", new long[] {0, 1L << 62});
+        section(modern).put("noise_biomes", noise);
+        var original = modern.copy();
+        assertTrue(SeedTerrainBiomes.hasMirrorBiomes(modern, Level.OVERWORLD));
+        assertEquals(original, modern);
+        assertTrue(SeedTerrainBiomes.isOwnedVoid(modern, Level.OVERWORLD));
+        SeedTerrainBiomes.replaceBiomes(modern, Level.OVERWORLD);
+        assertFalse(SeedTerrainBiomes.hasMirrorBiomes(modern, Level.OVERWORLD));
+        assertEquals(64, biomeContainer(modern).getLongArray("data").orElseThrow().length);
+        assertEquals(Long.MIN_VALUE, biomeContainer(modern).getLongArray("data").orElseThrow()[63]);
+        assertEquals(Long.MIN_VALUE, noise.getLongArray("data").orElseThrow()[0]);
+        assertEquals("minecraft:deep_dark", noise.getListOrEmpty("palette").getStringOr(1, ""));
+        assertFalse(SeedTerrainBiomes.isOwnedVoid(modern, Level.OVERWORLD));
+        var saved = modern.copy();
+        SeedTerrainBiomes.replaceBiomes(modern, Level.OVERWORLD);
+        assertEquals(saved, modern);
+    }
+
+    @Test
+    void previewRejectsInvalidContainersWithCoordinates() {
+        var invalid = chunk(MIRROR, "minecraft:forest");
+        invalid.putInt("xPos", 4);
+        invalid.putInt("zPos", -4);
+        var error = org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class, () -> SeedTerrainBiomes.hasMirrorBiomes(invalid, Level.OVERWORLD));
+        assertTrue(error.getMessage().contains("biomes in minecraft:overworld chunk (4, -4) section Y=-4"));
+        assertFalse(SeedTerrainBiomes.isOwnedVoid(invalid, Level.OVERWORLD));
+        biomeContainer(invalid).putLongArray("data", new long[] {1});
+        section(invalid).put("noise_biomes", biomeContainer(invalid).copy());
+        assertFalse(SeedTerrainBiomes.isOwnedVoid(invalid, Level.OVERWORLD));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                java.io.IOException.class, () -> SeedTerrainBiomes.hasMirrorBiomes(invalid, Level.OVERWORLD));
+    }
+
+    @Test
+    void ambiguousHeightsAndUnknownFieldsCannotAuthorizeDeletionOrRemapping() {
+        var duplicate = chunk(MIRROR);
+        duplicate.getListOrEmpty("sections").add(section(duplicate).copy());
+        var wrongType = chunk(MIRROR);
+        section(wrongType).putInt("Y", 252);
+        var unknown = chunk(MIRROR);
+        biomeContainer(unknown).putString("example:custom", "keep");
+        for (var invalid : java.util.List.of(duplicate, wrongType, unknown)) {
+            assertFalse(SeedTerrainBiomes.isOwnedVoid(invalid, Level.OVERWORLD));
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                    () -> SeedTerrainBiomes.hasMirrorBiomes(invalid, Level.OVERWORLD));
+        }
+        var outside = chunk(MIRROR);
+        section(outside).putByte("Y", (byte) 20);
+        assertFalse(SeedTerrainBiomes.isOwnedVoid(outside, Level.OVERWORLD));
+    }
+
     private static CompoundTag chunk(String... biomeNames) {
         var blockPalette = new ListTag();
         var legacyAir = new CompoundTag();
@@ -181,6 +248,9 @@ class SeedTerrainBiomesTest {
         sections.add(section);
         var chunk = new CompoundTag();
         chunk.put("sections", sections);
+        chunk.putInt(
+                "DataVersion", Math.min(SharedConstants.getCurrentVersion().dataVersion().version(), 5023));
+        chunk.putString("Status", "minecraft:full");
         return chunk;
     }
 

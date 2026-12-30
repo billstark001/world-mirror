@@ -3,6 +3,7 @@ package io.github.billstark001.worldmirror.io;
 import io.github.billstark001.worldmirror.legacy.LegacyWorldgen;
 import io.github.billstark001.worldmirror.util.FileProof;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 
@@ -34,6 +35,17 @@ public final class MirrorWorldgenCheck {
 
     /** A migration must inspect the bytes again after acquiring its native world lease. */
     public static Result inspectFresh(Path world) {
+        // A newer client can rewrite level.dat without touching the separate generator file.
+        // Keep this check outside the cache keyed by the generator file alone.
+        if (!world.resolve("level.dat").equals(WorldStructureApi.worldgenDataPath(world))) {
+            try {
+                WorldStructureApi.readPackSelection(world);
+            } catch (FutureData future) {
+                return new Result(State.FUTURE, "worldgen_future_data_version");
+            } catch (IOException | RuntimeException invalid) {
+                return new Result(State.UNREADABLE, "level_data_unreadable");
+            }
+        }
         return inspect(world, true);
     }
 
@@ -41,6 +53,7 @@ public final class MirrorWorldgenCheck {
         Path file = WorldStructureApi.worldgenDataPath(world).toAbsolutePath().normalize();
         synchronized (LOCKS[Math.floorMod(file.hashCode(), LOCKS.length)]) {
             try {
+                FileProof.requirePlainPath(world, file);
                 FileProof.Version before = FileProof.version(file);
                 if (!fresh) {
                     Cached cached = cached(file);
@@ -89,11 +102,17 @@ public final class MirrorWorldgenCheck {
 
     /** Applies to both the level.dat and saved-data wrappers touched by a generator repair. */
     static void requireSupportedVersion(CompoundTag root) throws IOException {
-        int dataVersion =
-                root.getIntOr("DataVersion", root.getCompoundOrEmpty("Data").getIntOr("DataVersion", 0));
-        if (dataVersion > net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version()) {
+        checkVersionTag(root);
+        checkVersionTag(root.getCompoundOrEmpty("Data"));
+    }
+
+    private static void checkVersionTag(CompoundTag tag) throws IOException {
+        if (!tag.contains("DataVersion"))
+            return;
+        if (!(tag.get("DataVersion") instanceof IntTag version) || version.value() < 0)
+            throw new IOException("Malformed native DataVersion");
+        if (version.value() > net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version())
             throw new FutureData();
-        }
     }
 
     private static Result classify(CompoundTag settings) {
@@ -107,6 +126,10 @@ public final class MirrorWorldgenCheck {
                     || !id.equals(dimension.getStringOr("type", ""))
                     || !(dimension.get("generator") instanceof CompoundTag generator)) {
                 return new Result(State.UNRECOGNIZED, "worldgen_unrecognized_dimension:" + id);
+            }
+            if (LegacyWorldgen.hasObsoleteAirBlock(generator, definition)) {
+                outdated = true;
+                continue;
             }
             if (decodes(generator, definition.biome()))
                 continue;

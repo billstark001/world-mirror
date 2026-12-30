@@ -1,7 +1,7 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.format.PackedPalette;
 import io.github.billstark001.worldmirror.download.SeedTerrainBiomes;
-import io.github.billstark001.worldmirror.download.TerrainBitStorage;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
@@ -56,13 +56,13 @@ final class SeedVoidRepairFluids {
         if (size == 1 && !hasFluid)
             return EMPTY;
         var data = blocks.getLongArray("data").orElse(null);
-        int bits = Math.max(4, TerrainBitStorage.bits(size));
-        if (size > 1 && (data == null || data.length != TerrainBitStorage.wordCount(SECTION_CELLS, bits)))
+        int bits = Math.max(4, PackedPalette.bits(size));
+        if (size > 1 && (data == null || data.length != PackedPalette.wordCount(SECTION_CELLS, bits)))
             return null;
         var cells = new byte[SECTION_CELLS];
         boolean fluidInUse = false;
         for (int i = 0; i < SECTION_CELLS; i++) {
-            int index = size == 1 ? 0 : TerrainBitStorage.cell(data, bits, i);
+            int index = size == 1 ? 0 : PackedPalette.cell(data, bits, i);
             if (index >= size)
                 return null;
             cells[i] = types[index];

@@ -1,6 +1,6 @@
 # World Mirror
 
-**Version:** 0.6.1 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 · **Loader:** Fabric
+**Version:** 0.6.2 · **Minecraft:** 1.21.11, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 · **Loader:** Fabric
 
 A client-side Fabric mod that mirrors the world you are playing on a multiplayer server — or even a singleplayer world — into a standard local save. As you explore, the mod captures client-visible chunk terrain, block entities, best-effort entity snapshots, and opened container contents. Choose the `Saves Folder` output mode to make the mirror appear directly in Minecraft's singleplayer world list.
 
@@ -199,6 +199,12 @@ Conflict storage uses the classic `region/`, `DIM-1/region/`, `DIM1/region/`, an
 
 ---
 
+## Native saves and offline tools
+
+World Mirror writes playable worlds with Minecraft’s native serializers and generation settings. A seed change affects vanilla world generation. It leaves third-party recording files and distant-terrain databases alone.
+
+Use [World Mirror Toolkit](https://github.com/billstark001/world-mirror-toolkit) 0.1.4 for replay imports and offline recovery. Its `repair-replay` preview separates source-backed Nether repairs from optional estimates. Its `dh inspect`, `dh prepare` and `dh compare` commands diagnose stale distant terrain and compare an isolated rebuild. Preserve the original world before opening it in Minecraft as a resave can discard embedded replay data. Both tools share the [Format library](world-mirror-format/README.md) and follow the [module boundaries](CONTRIBUTING.md#module-responsibilities).
+
 ## Output Format
 
 The exported world is a standard Minecraft save directory. These files are common to all supported targets:
@@ -222,6 +228,8 @@ Minecraft's dimension layout differs by target version:
 Each dimension directory contains the target version's `region/`, `entities/`, and `poi/` structure. World Mirror also creates the player-data and saved-data directories required by that version.
 
 Minecraft 26.1.2, 26.2, 26.3, 26.4, and 26.4.1 also use `data/minecraft/world_clocks.dat`. World Mirror generates its payload through Minecraft's `PackedClockStates` codec and automatically repairs the exact extra `data.clocks` wrapper produced by World Mirror 0.4.0. Other clock payload shapes are left untouched.
+
+World generation asset revision 4 is shared by all builds. Approve the backed-up refresh of older void mirrors before assigning a seed. Already seeded mirrors keep their native preset and generation batch.
 
 World Mirror checks generator contents as well as metadata when opening a mirror or starting a download. A recognized obsolete generator can be backed up and repaired with explicit confirmation, even when its metadata already says it is current. Unreadable or unrecognized generator edits are preserved and require manual review; Minecraft's data-pack safe mode does not convert an obsolete inline generator. Repair retains captured chunks, player data, other dimensions, and valid customized generators. Repeating a completed repair does not create another backup.
 
@@ -347,7 +355,7 @@ Changing the download pipeline while a session is active is intentionally safe: 
 
 If stutter returns, enable **Performance → Performance Diagnostic Logging**, reproduce it for at least 30 seconds, then attach `latest.log` and the World Mirror config. Lines marked `[perf]` first record the complete global and current-world configuration, then report the active pipeline, cache/dirty counts, capture queue age, coalesced and dropped hints, main-thread capture time, export duration, slow region files, failures, and heap usage. Disable the switch afterward; it is designed to be low-frequency but is not needed during normal play.
 
-Distant Horizons' “slow GC” warning is selected from the JVM garbage collector name and does not by itself attribute a pause to World Mirror. World Mirror's `[perf]` line includes `gcCollectors`, `gcCountDelta`, and `gcTimeMsDelta`; compare those deltas with `captureTickP99Us`, `wmTickP99Us`, `lastExportMs`, and slow-region lines to tell collector pressure from a capture or disk bottleneck. The 0.4 writer removes World Mirror's previous whole-cache NBT copy/conversion spike, which can reduce GC pressure without suppressing DH's generic JVM warning.
+Use the `[perf]` counters `gcCollectors`, `gcCountDelta` and `gcTimeMsDelta` alongside `captureTickP99Us`, `wmTickP99Us`, `lastExportMs` and slow-region logs to separate garbage collection pauses from capture or disk work.
 
 ### Quick export (no session)
 
@@ -407,7 +415,7 @@ To exercise a single JAR on both runtimes, run the following client tests sequen
 
 Each test checks the actual Minecraft runtime and JAR origin, enters a temporary world, opens the status screen, exports nearby terrain, checks its SQLite index and reopens the save. Pass `-PworldMirrorTestEntity=true` to add a visible pig to the test world. Compare the SHA-256 printed by both runs before extending a published version.
 
-The original 0.6.1 file can fail an export when there are no visible non-player entities on either version. The fix is in the unreleased source. Test the original binary separately from a build that includes the fix.
+The original 0.6.1 file can fail an export when there are no visible non-player entities on either version. Version 0.6.2 includes the fix. Test the original binary separately from a build that includes the fix.
 
 ### Development run configurations
 
@@ -455,10 +463,8 @@ Settings, builds, distribution scripts, and release matrices derive their target
 
 ## Implementation Notes
 
-Contributor-facing architecture, durability, logging, and file-recovery guidance lives in [CONTRIBUTING.md](CONTRIBUTING.md). The third-party SQLite contract is documented in [DATABASE.md](DATABASE.md).
+Contributor-facing architecture, durability, logging, and file-recovery guidance lives in [CONTRIBUTING.md](CONTRIBUTING.md). Current saves use metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to upgrade metadata and the index together. Keep their paired backup for rollback. The [persistence contract](DATABASE.md) covers storage versions, write durability, recovery and integration with external tools.
 
 ## License
 
 MIT
-
-Current storage uses metadata schema 3, SQLite index version 1 and scoped capture receipts version 2. Open older mirrors in World Mirror to migrate metadata and the index together; keep the paired backup when downgrading. SQLite commits use the main database file (DELETE journal mode, FULL synchronization). Use Toolkit 0.1.3 or newer. This release migrates formats and hardens existing save and approval paths; player edit tracking and persistent rejection behavior are not enabled. See [the persistence contract](DATABASE.md).

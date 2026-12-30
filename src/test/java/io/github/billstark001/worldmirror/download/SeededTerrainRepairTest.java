@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.PackedPalette;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 
 import com.google.gson.JsonParser;
@@ -261,7 +262,7 @@ class SeededTerrainRepairTest {
         chunk.putInt("yPos", -4);
         chunk.putLong("InhabitedTime", 0);
         var heights = new CompoundTag();
-        heights.putLongArray("WORLD_SURFACE", new long[TerrainBitStorage.wordCount(256, 9)]);
+        heights.putLongArray("WORLD_SURFACE", new long[PackedPalette.wordCount(256, 9)]);
         chunk.put("Heightmaps", heights);
         return chunk;
     }
@@ -283,7 +284,7 @@ class SeededTerrainRepairTest {
 
     private static void addDeepReactionWall(CompoundTag chunk) {
         chunk.put("block_entities", new ListTag());
-        var heights = new long[TerrainBitStorage.wordCount(256, 9)];
+        var heights = new long[PackedPalette.wordCount(256, 9)];
         for (int i = 0; i < 256; i++) heights[i / 7] |= 1L << ((i % 7) * 9);
         var heightmaps = new CompoundTag();
         heightmaps.putLongArray("OCEAN_FLOOR", heights);
@@ -292,7 +293,7 @@ class SeededTerrainRepairTest {
         section.putByte("Y", (byte) -4);
         var blocks = section.getCompoundOrEmpty("block_states");
         blocks.getListOrEmpty("palette").add(StringTag.valueOf("minecraft:obsidian"));
-        var cells = new long[TerrainBitStorage.wordCount(4096, 4)];
+        var cells = new long[PackedPalette.wordCount(4096, 4)];
         for (int y = 4; y < 6; y++)
             for (int z = 2; z < 10; z++) cells[y * 16 + z] = 1;
         blocks.putLongArray("data", cells);
@@ -301,7 +302,9 @@ class SeededTerrainRepairTest {
     private static void mixDeepOcean(CompoundTag chunk) {
         var biome = section(chunk).getCompoundOrEmpty("biomes");
         biome.getListOrEmpty("palette").add(StringTag.valueOf("minecraft:deep_ocean"));
-        biome.putLongArray("data", new long[] {1L});
+        var data = new long[chunk.getIntOr("DataVersion", 0) >= 5136 ? 64 : 1];
+        data[0] = 1L;
+        biome.putLongArray("data", data);
     }
 
     private static void addLight(CompoundTag chunk) {

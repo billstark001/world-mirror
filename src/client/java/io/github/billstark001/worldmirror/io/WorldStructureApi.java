@@ -1,11 +1,10 @@
 package io.github.billstark001.worldmirror.io;
 
 import io.github.billstark001.worldmirror.util.FileProof;
+import io.github.billstark001.worldmirror.legacy.LegacyWorldgen;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.DoubleTag;
-import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.ResourceKey;
@@ -68,21 +67,25 @@ final class WorldStructureApi {
 
     static boolean matchesOwnedVoidSettings(CompoundTag observed, CompoundTag expected) {
         CompoundTag normalized = observed.copy();
+        CompoundTag canonical = expected.copy();
         for (var definition : MirrorWorldgenDefinition.DIMENSIONS) {
-            var router = normalized.getCompoundOrEmpty("dimensions")
-                                 .getCompoundOrEmpty(definition.dimensionType())
-                                 .getCompoundOrEmpty("generator")
-                                 .getCompoundOrEmpty("settings")
-                                 .getCompoundOrEmpty("noise_router");
-            // Vanilla serializes the constant density codec as floats on save.
-            for (String field : router.keySet()) {
-                if (router.get(field) instanceof FloatTag constant)
-                    router.put(field, DoubleTag.valueOf(constant.value()));
-            }
+            var generator = generator(normalized, definition);
+            var current = generator(canonical, definition);
+            LegacyWorldgen.normalizeConstants(generator);
+            LegacyWorldgen.normalizeConstants(current);
+            if (LegacyWorldgen.hasObsoleteAirBlock(generator, definition))
+                generator.getCompoundOrEmpty("settings").remove("default_block");
         }
-        return normalized.equals(expected)
-                || io.github.billstark001.worldmirror.legacy.LegacyWorldgen.matchesVoidStructureOptions(
-                        normalized, expected, structureGenerationKey());
+        return normalized.equals(canonical)
+                || LegacyWorldgen.matchesVoidStructureOptions(
+                        normalized, canonical, structureGenerationKey());
+    }
+
+    private static CompoundTag generator(
+            CompoundTag settings, MirrorWorldgenDefinition.Dimension definition) {
+        return settings.getCompoundOrEmpty("dimensions")
+                .getCompoundOrEmpty(definition.dimensionType())
+                .getCompoundOrEmpty("generator");
     }
 
     /** Writes native options and pack selection into a staged copy of the save. */
@@ -110,8 +113,23 @@ final class WorldStructureApi {
 #endif
     }
 
-    private static void replacePackSelection(CompoundTag levelData, boolean enable) {
+    private static CompoundTag packSelection(CompoundTag levelData) throws IOException {
+        if (levelData.contains("DataPacks") && !(levelData.get("DataPacks") instanceof CompoundTag))
+            throw new IOException("Malformed native data pack selection");
         CompoundTag packs = levelData.getCompoundOrEmpty("DataPacks");
+        for (String key : java.util.List.of("Enabled", "Disabled")) {
+            if (packs.contains(key) && !(packs.get(key) instanceof ListTag))
+                throw new IOException("Malformed data pack list: " + key);
+            for (var value : packs.getListOrEmpty(key)) {
+                if (!(value instanceof StringTag))
+                    throw new IOException("Malformed data pack reference: " + key);
+            }
+        }
+        return packs;
+    }
+
+    private static void replacePackSelection(CompoundTag levelData, boolean enable) throws IOException {
+        CompoundTag packs = packSelection(levelData);
         ListTag enabled = packs.getListOrEmpty("Enabled");
         ListTag disabled = packs.getListOrEmpty("Disabled");
         removeMirrorPackReferences(disabled);
@@ -142,14 +160,17 @@ final class WorldStructureApi {
     }
 
     static boolean hasMirrorDataPack(Path worldFolder) throws IOException {
+        return containsMirrorPack(readPackSelection(worldFolder).getListOrEmpty("Enabled"));
+    }
+
+    static CompoundTag readPackSelection(Path worldFolder) throws IOException {
         Path level = worldFolder.resolve("level.dat");
         FileProof.requirePlainFile(level);
         CompoundTag root = NbtReadSupport.readWorldData(level);
         MirrorWorldgenCheck.requireSupportedVersion(root);
         if (!(root.get("Data") instanceof CompoundTag data))
             throw new IOException("Missing native level data");
-        CompoundTag packs = data.getCompoundOrEmpty("DataPacks");
-        return containsMirrorPack(packs.getListOrEmpty("Enabled"));
+        return packSelection(data);
     }
 
     static int dataPackFormat() {
@@ -321,9 +342,9 @@ final class WorldStructureApi {
     private static void patchEnabledDataPack(Path levelDat) throws Exception {
         CompoundTag root = NbtReadSupport.readWorldData(levelDat);
         MirrorWorldgenCheck.requireSupportedVersion(root);
-        CompoundTag levelData = root.getCompoundOrEmpty("Data");
+        if (!(root.get("Data") instanceof CompoundTag levelData))
+            throw new IOException("Missing native level data");
         replacePackSelection(levelData, true);
-        root.put("Data", levelData);
         WorldStructureCreator.writeVerifiedWorldData(levelDat, root);
     }
 

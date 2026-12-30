@@ -8,16 +8,33 @@ Use Added, Changed, and Fixed categories where applicable. Combine related chang
 
 ---
 
-## Unreleased
+## [0.6.2] — 2026-12-30
 
 ### Changed
 
+- Explain in the seed preview that external terrain caches may still show older terrain.
+- Refresh older void mirrors to world generation asset revision 4 after approval and backup. Already assigned seeds stay in place.
 - [fabric-26.4] Build one World Mirror JAR for Minecraft 26.4 and 26.4.1. Each runtime uses its own Fabric API and optional Xaero integration. Keep the original 0.6.1 downloads unchanged.
 - Allow selected binary builds and test every runtime covered by each selected file. Keep the 26.2 upgrade fixture in partial builds.
 
 ### Fixed
 
+- [fabric-26.4] Recognize generators saved by Minecraft 26.4 and 26.4.1 after opening a void mirror. Preserve the full biome grid, noise biomes and the native chunk status during seed changes.
+- Check both native version tags, generator ownership and pack selection again before upgrading a mirror. Refuse malformed or newer world data.
+- Stop a seed preview at an invalid packed biome container, duplicate or out-of-range section and identify the affected section.
 - Complete nearby-region exports when the selected area contains terrain but no visible non-player entities. Version 0.6.1 could report a failed export after writing the terrain and leave an incomplete save.
+
+---
+
+## world-mirror-format [0.2.1] — 2026-12-30
+
+### Added
+
+- Share generation metadata validation, packed palette index checks, biome remapping and capture-source classification between the mod and Toolkit. The container adapter supplies the sample count.
+
+### Fixed
+
+- Protect terrain with noise biomes from replacement based on an incomplete seed fingerprint. Existing digests, metadata, index and receipt versions stay unchanged.
 
 ---
 

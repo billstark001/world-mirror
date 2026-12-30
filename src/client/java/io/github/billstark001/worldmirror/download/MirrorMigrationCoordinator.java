@@ -54,6 +54,12 @@ public final class MirrorMigrationCoordinator {
                 worldFolder, SharedConstants.getCurrentVersion().dataVersion().version());
     }
 
+    /** Writers must re-read native generator data under the save lease before authorizing a batch. */
+    public static MirrorMigrationPlan.Inspection inspectFresh(Path worldFolder) {
+        return MirrorMigrationPlan.inspect(
+                worldFolder, SharedConstants.getCurrentVersion().dataVersion().version(), true);
+    }
+
     /** Background entry checks recover interrupted transactions before classifying their files. */
     public static MirrorMigrationPlan.Inspection recoverAndInspect(Path worldFolder) throws IOException {
         if (needsRecovery(worldFolder)) {
@@ -101,8 +107,7 @@ public final class MirrorMigrationCoordinator {
             String inspectedMetadata = Files.isRegularFile(metadataFile, LinkOption.NOFOLLOW_LINKS)
                     ? FileProof.sha256(metadataFile)
                     : null;
-            MirrorMigrationPlan.Inspection plan = MirrorMigrationPlan.inspect(
-                    normalized, SharedConstants.getCurrentVersion().dataVersion().version(), true);
+            MirrorMigrationPlan.Inspection plan = inspectFresh(normalized);
             if (target != null && !target.matches(plan.metadata()))
                 return reject(normalized, "mirror_identity_changed");
             if (plan.state() == MirrorMigrationPlan.State.CURRENT) {
@@ -193,7 +198,8 @@ public final class MirrorMigrationCoordinator {
                     var verified = io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.inspectFresh(
                             stagedWorld);
                     if (verified.state()
-                            != io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.State.CURRENT)
+                                    != io.github.billstark001.worldmirror.io.MirrorWorldgenCheck.State.CURRENT
+                            || !WorldStructureCreator.hasRefreshedVoidAssets(stagedWorld))
                         return reject(normalized, "worldgen_verification_failed");
                 }
                 var documents = new java.util.HashSet<>(replacements.keySet());

@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.legacy;
 
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -94,8 +95,8 @@ class SeedVoidRepairEvidenceTest {
         assertFalse(SeedVoidRepairEvidence.matches(before, current, Level.OVERWORLD, NO_NEIGHBORS));
         current.remove("block_entities");
 
-        before.putString("Status", "minecraft:biomes");
-        current.putString("Status", "minecraft:biomes");
+        before.putString(TerrainChunkNbt.statusKey(before), "minecraft:biomes");
+        current.putString(TerrainChunkNbt.statusKey(current), "minecraft:biomes");
         assertFalse(SeedVoidRepairEvidence.matches(before, current, Level.OVERWORLD, NO_NEIGHBORS));
     }
 
@@ -105,7 +106,7 @@ class SeedVoidRepairEvidenceTest {
         chunk.putInt("xPos", x);
         chunk.putInt("yPos", -4);
         chunk.putInt("zPos", z);
-        chunk.putString("Status", "minecraft:full");
+        chunk.putString(TerrainChunkNbt.statusKey(chunk), "minecraft:full");
         var section = new CompoundTag();
         section.putByte("Y", (byte) -4);
         setOnlyBlock(section, AIR);
@@ -115,7 +116,9 @@ class SeedVoidRepairEvidenceTest {
         var biomes = new CompoundTag();
         if (secondBiome != null) {
             biomePalette.add(StringTag.valueOf(secondBiome));
-            biomes.putLongArray("data", new long[] {packedBiomes});
+            var words = new long[chunk.getIntOr("DataVersion", 0) >= 5136 ? 64 : 1];
+            java.util.Arrays.fill(words, packedBiomes);
+            biomes.putLongArray("data", words);
         }
         biomes.put("palette", biomePalette);
         section.put("biomes", biomes);

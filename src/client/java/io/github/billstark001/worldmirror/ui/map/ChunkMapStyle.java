@@ -1,5 +1,6 @@
 package io.github.billstark001.worldmirror.ui.map;
 
+import io.github.billstark001.worldmirror.format.ChunkIndexStore;
 import io.github.billstark001.worldmirror.config.ModConfig.WorldChunkOverlayColorMode;
 import io.github.billstark001.worldmirror.format.ChunkIndexStore.ChunkRecord;
 
@@ -13,14 +14,11 @@ public final class ChunkMapStyle {
 
     private ChunkMapStyle() {}
 
-    public static boolean usesCaptureTimeGradient(String source) {
-        return "world_mirror".equals(source) || "replay_import".equals(source);
-    }
-
     public static int saved(ChunkRecord record, long now) {
-        return record == null                                    ? 0
-                : usesCaptureTimeGradient(record.updateSource()) ? freshness(now - record.updateTime())
-                                                                 : EXTERNAL;
+        return record == null ? 0
+                : ChunkIndexStore.isCaptureSource(record.updateSource())
+                ? freshness(now - record.updateTime())
+                : EXTERNAL;
     }
 
     public static int freshness(long age) {
@@ -60,7 +58,7 @@ public final class ChunkMapStyle {
         ChunkRecord newest = summary.newest();
         if (newest == null && !summary.conflict())
             return null;
-        double ageProgress = newest != null && usesCaptureTimeGradient(newest.updateSource())
+        double ageProgress = newest != null && ChunkIndexStore.isCaptureSource(newest.updateSource())
                 ? progress(now - newest.updateTime())
                 : -1.0D;
         int color = newest == null ? (denseBoundary ? 0 : CONFLICT)
@@ -98,7 +96,7 @@ public final class ChunkMapStyle {
 
     /** Age colors are constant until ten minutes and after thirty days. */
     static long nextFillRefresh(ChunkRecord record, long now, long intervalMs) {
-        if (record == null || !usesCaptureTimeGradient(record.updateSource()))
+        if (record == null || !ChunkIndexStore.isCaptureSource(record.updateSource()))
             return Long.MAX_VALUE;
         long age = now - record.updateTime();
         if (age >= AGE_MAX_MS)

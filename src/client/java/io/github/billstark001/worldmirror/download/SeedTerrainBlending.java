@@ -1,9 +1,11 @@
 package io.github.billstark001.worldmirror.download;
 
+import io.github.billstark001.worldmirror.format.PackedPalette;
 import io.github.billstark001.worldmirror.format.MirrorFormat;
 import io.github.billstark001.worldmirror.download.SeedConversion.Progress;
 import io.github.billstark001.worldmirror.format.SeedTerrainDigest;
 import net.minecraft.SharedConstants;
+import io.github.billstark001.worldmirror.io.TerrainChunkNbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -79,8 +81,17 @@ public final class SeedTerrainBlending {
         return false;
     }
 
+    static Integer surfaceHeight(CompoundTag chunk, int dx, int dz) {
+        var values = chunk.getCompoundOrEmpty("Heightmaps").getLongArray("WORLD_SURFACE").orElse(null);
+        if (values == null || values.length != PackedPalette.wordCount(256, 9))
+            return null;
+        int height = PackedPalette.cell(values, 9, dx + 16 * dz);
+        // Both the persisted heightmap and the native seed sampler report the first free Y.
+        return height <= 0 || height > 384 ? null : height - 64;
+    }
+
     public static boolean canDonateBlend(CompoundTag chunk) {
-        if (!chunk.getStringOr("Status", "").matches("(minecraft:)?full")
+        if (!TerrainChunkNbt.status(chunk).matches("(minecraft:)?full")
                 || chunk.getIntOr("DataVersion", 0)
                         > SharedConstants.getCurrentVersion().dataVersion().version())
             return false;
@@ -110,7 +121,7 @@ public final class SeedTerrainBlending {
                 continue;
             if (palette.isEmpty())
                 return false;
-            int bits = Math.max(4, TerrainBitStorage.bits(palette.size()));
+            int bits = Math.max(4, PackedPalette.bits(palette.size()));
             var data = states.getLongArray("data").orElse(null);
             if (palette.size() == 1) {
                 if (states.contains("data"))
@@ -118,7 +129,7 @@ public final class SeedTerrainBlending {
                 hasSurface |= BLENDING_SURFACES.contains(blockId(palette.getFirst()));
                 continue;
             }
-            if (data == null || data.length != TerrainBitStorage.wordCount(4096, bits))
+            if (data == null || data.length != PackedPalette.wordCount(4096, bits))
                 return false;
             hasSurface |= containsSurfaceSample(palette, data, bits);
         }
@@ -140,7 +151,7 @@ public final class SeedTerrainBlending {
     }
 
     private static boolean hasBlendingSurface(ListTag palette, long[] data, int bits, int position) {
-        int index = TerrainBitStorage.cell(data, bits, position);
+        int index = PackedPalette.cell(data, bits, position);
         return index < palette.size() && BLENDING_SURFACES.contains(blockId(palette.get(index)));
     }
 

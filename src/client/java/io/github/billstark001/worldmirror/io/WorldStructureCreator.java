@@ -32,7 +32,7 @@ import java.util.UUID;
 @Environment(EnvType.CLIENT)
 public final class WorldStructureCreator {
     public enum Setting { TIME, WEATHER, DIFFICULTY }
-    public enum GeneratorEncoding { BEFORE_26_3, FROM_26_3 }
+    public enum GeneratorEncoding { BEFORE_26_3, MC_26_3, FROM_26_4 }
 
     @FunctionalInterface
     public interface SeedSurface {
@@ -71,11 +71,13 @@ public final class WorldStructureCreator {
     }
 
     public static CompoundTag createMirrorWorldGenSettings() {
-        GeneratorEncoding encoding =
-                WorldStructureApi.dataPackFormat() >= MirrorWorldgenAssets.ENVIRONMENT_ATTRIBUTE_BIOME_FORMAT
-                ? GeneratorEncoding.FROM_26_3
-                : GeneratorEncoding.BEFORE_26_3;
-        return createMirrorWorldGenSettings(encoding);
+#if MC_VERSION >= 260400
+        return createMirrorWorldGenSettings(GeneratorEncoding.FROM_26_4);
+#elif MC_VERSION >= 260300
+        return createMirrorWorldGenSettings(GeneratorEncoding.MC_26_3);
+#else
+        return createMirrorWorldGenSettings(GeneratorEncoding.BEFORE_26_3);
+#endif
     }
 
     /** Encodes the same generator for the selected native Minecraft settings format. */
@@ -87,7 +89,7 @@ public final class WorldStructureCreator {
             dimension.put("generator",
                     createVoidNoiseGenerator(definition.biome(), definition.minY(), definition.height(),
                             definition.seaLevel(), definition.horizontalSize(), definition.verticalSize(),
-                            encoding == GeneratorEncoding.FROM_26_3));
+                            encoding));
             dimension.putString("type", definition.dimensionType());
             dimensions.put(definition.dimensionType(), dimension);
         }
@@ -162,7 +164,14 @@ public final class WorldStructureCreator {
     }
 
     public static boolean hasUnmodifiedVoidAssets(Path worldFolder) throws IOException {
-        return MirrorWorldgenAssets.matchesInstalled(worldFolder, WorldStructureApi.dataPackFormat());
+        return MirrorWorldgenAssets.matchesInstalled(worldFolder, WorldStructureApi.dataPackFormat(), true);
+    }
+
+    /** A managed refresh must publish the selected pack and every generated document together. */
+    public static boolean hasRefreshedVoidAssets(Path worldFolder) throws IOException {
+        return WorldStructureApi.hasMirrorDataPack(worldFolder)
+                && MirrorWorldgenAssets.matchesInstalled(
+                        worldFolder, WorldStructureApi.dataPackFormat(), false);
     }
 
     /** Checks the stored generator digest without reading player data or the SQLite index. */
@@ -372,7 +381,8 @@ public final class WorldStructureCreator {
     }
 
     private static CompoundTag createVoidNoiseGenerator(String biome, int minY, int height, int seaLevel,
-            int horizontalSize, int verticalSize, boolean modern) {
+            int horizontalSize, int verticalSize, GeneratorEncoding encoding) {
+        boolean modern = encoding != GeneratorEncoding.BEFORE_26_3;
         CompoundTag generator = new CompoundTag();
         CompoundTag settings = new CompoundTag();
         CompoundTag noise = new CompoundTag();
@@ -383,7 +393,8 @@ public final class WorldStructureCreator {
             noise.putInt("size_vertical", verticalSize);
         }
         settings.put("noise", noise);
-        settings.put("default_block", blockState("minecraft:air", modern));
+        if (encoding != GeneratorEncoding.FROM_26_4)
+            settings.put("default_block", blockState("minecraft:air", modern));
         settings.put("default_fluid", blockState("minecraft:air", modern));
         settings.putInt("sea_level", seaLevel);
         settings.putBoolean("disable_mob_generation", true);
@@ -404,6 +415,12 @@ public final class WorldStructureCreator {
         rule.putString("type", "minecraft:block");
         rule.put("result_state", blockState("minecraft:air", modern));
         settings.put(modern ? "material_rule" : "surface_rule", rule);
+        if (encoding == GeneratorEncoding.FROM_26_4) {
+            var codec = net.minecraft.world.level.levelgen.NoiseGeneratorSettings.DIRECT_CODEC;
+            var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+            var decoded = codec.parse(ops, settings).getOrThrow();
+            settings = (CompoundTag) codec.encodeStart(ops, decoded).getOrThrow();
+        }
         generator.put("settings", settings);
         CompoundTag biomeSource = new CompoundTag();
         biomeSource.putString("type", "minecraft:fixed");

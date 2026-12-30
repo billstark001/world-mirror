@@ -152,12 +152,74 @@ class MirrorWorldgenRepairTest {
         createOldWorld(world);
         Path file = world.resolve("level.dat");
         CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        root.putInt("DataVersion", SharedConstants.getCurrentVersion().dataVersion().version());
         root.getCompoundOrEmpty("Data").putInt(
                 "DataVersion", SharedConstants.getCurrentVersion().dataVersion().version() + 1);
         NbtIo.writeCompressed(root, file);
         Map<Path, byte[]> original = snapshot(world);
         assertFalse(MirrorMigrationCoordinator.migrateApproved(world).success());
         assertSnapshot(world, original);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Data", "DataPacks", "Enabled", "Disabled"})
+    void malformedNativeLevelOrPackFieldsCannotBeReplacedWithDefaults(String key, @TempDir Path world)
+            throws Exception {
+        createOldWorld(world);
+        Path file = world.resolve("level.dat");
+        CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        var data = root.getCompoundOrEmpty("Data");
+        var owner = switch (key) {
+            case "Data" -> root;
+            case "DataPacks" -> data;
+            default -> data.getCompoundOrEmpty("DataPacks");
+        };
+        owner.putString(key, "unsupported");
+        NbtIo.writeCompressed(root, file);
+        Map<Path, byte[]> original = snapshot(world);
+        assertFalse(MirrorMigrationCoordinator.migrateApproved(world).success());
+        assertSnapshot(world, original);
+    }
+
+    @Test
+    void currentGeneratorCannotAuthorizeWritesToNewerOrUnreadableLevelData(@TempDir Path world)
+            throws Exception {
+        var level = world.resolve("level.dat");
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                level.equals(WorldStructureApi.worldgenDataPath(world)));
+        createOldWorld(world);
+        assertTrue(MirrorMigrationCoordinator.migrateApproved(world).success());
+        assertEquals(MirrorWorldgenCheck.State.CURRENT, MirrorWorldgenCheck.inspect(world).state());
+        var root = NbtIo.readCompressed(level, NbtAccounter.unlimitedHeap());
+        root.getCompoundOrEmpty("Data").putInt(
+                "DataVersion", SharedConstants.getCurrentVersion().dataVersion().version() + 1);
+        NbtIo.writeCompressed(root, level);
+        assertEquals(
+                MirrorMigrationPlan.State.FUTURE, MirrorMigrationCoordinator.inspectFresh(world).state());
+        Files.writeString(level, "bad level");
+        assertEquals(
+                MirrorMigrationPlan.State.UNREADABLE, MirrorMigrationCoordinator.inspectFresh(world).state());
+    }
+
+    @Test
+    void writerChecksCannotReuseAStaleCurrentGenerator(@TempDir Path world) throws Exception {
+        createOldWorld(world);
+        assertTrue(MirrorMigrationCoordinator.migrateApproved(world).success());
+        var target = MirrorTarget.at(world).orElseThrow();
+        var cached = MirrorWorldgenCheck.inspect(world);
+        assertEquals(MirrorWorldgenCheck.State.CURRENT, cached.state());
+        Path file = WorldStructureApi.worldgenDataPath(world);
+        var before = FileProof.version(file);
+        byte[] damaged = Files.readAllBytes(file);
+        damaged[0] = 0;
+        Files.write(file, damaged);
+        Files.setLastModifiedTime(file, before.modified());
+        assertEquals(before, FileProof.version(file));
+        assertSame(cached, MirrorWorldgenCheck.inspect(world));
+        try (var lease = WorldWriteLock.acquire(world)) {
+            assertThrows(java.io.IOException.class, target::requireCurrent);
+        }
+        assertArrayEquals(damaged, Files.readAllBytes(file));
     }
 
     @Test
@@ -197,6 +259,20 @@ class MirrorWorldgenRepairTest {
     }
 
     @Test
+    void malformedNativeVersionsDoNotLookLikeAbsentVersions() {
+        CompoundTag root = new CompoundTag();
+        CompoundTag data = new CompoundTag();
+        root.put("Data", data);
+        data.putLong("DataVersion", 1L << 32);
+        assertThrows(java.io.IOException.class, () -> MirrorWorldgenCheck.requireSupportedVersion(root));
+        data.putInt("DataVersion", -1);
+        assertThrows(java.io.IOException.class, () -> MirrorWorldgenCheck.requireSupportedVersion(root));
+        data.remove("DataVersion");
+        root.putString("DataVersion", "future");
+        assertThrows(java.io.IOException.class, () -> MirrorWorldgenCheck.requireSupportedVersion(root));
+    }
+
+    @Test
     void futureNativeDataVersionIsProtectedEvenWithCurrentMetadata(@TempDir Path world) throws Exception {
         createOldWorld(world);
         CompoundTag root = read(world);
@@ -233,6 +309,33 @@ class MirrorWorldgenRepairTest {
         assertEquals(MirrorMigrationPlan.WorldgenWork.REPAIR_VOID_GENERATOR,
                 MirrorMigrationCoordinator.inspect(world).worldgenWork());
         assertTrue(MirrorMigrationCoordinator.migrateApproved(world).success());
+    }
+
+    @Test
+    void incompleteStagedAssetsCannotPublishTheNewRevision(@TempDir Path world) throws Exception {
+        createOldWorld(world);
+        var pack = Path.of("datapacks", MirrorWorldgenAssets.PACK_DIRECTORY);
+        var extra = Files.writeString(world.resolve(pack).resolve("extra.json"), "{}");
+        var original = snapshot(world);
+        var result = MirrorMigrationCoordinator.migrateApproved(world, (phase, done, total) -> {
+            if (phase != MirrorMigrationCoordinator.Phase.WRITING_WORLD_DATA || done != total)
+                return;
+            try (var paths = Files.list(world)) {
+                Path transaction =
+                        paths.filter(p -> p.getFileName().toString().startsWith(FileTransaction.PREFIX))
+                                .findFirst()
+                                .orElseThrow();
+                Files.delete(transaction.resolve("new").resolve(pack).resolve("worldmirror_manifest.json"));
+            } catch (java.io.IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+        });
+        assertFalse(result.success());
+        assertEquals("worldgen_verification_failed", result.failure());
+        assertSnapshot(world, original);
+        assertTrue(MirrorMigrationCoordinator.migrateApproved(world).success());
+        assertEquals("{}", Files.readString(extra));
+        assertFalse(WorldStructureCreator.hasUnmodifiedVoidAssets(world));
     }
 
     @ParameterizedTest
@@ -298,6 +401,53 @@ class MirrorWorldgenRepairTest {
         assertEquals(MirrorMigrationPlan.WorldgenWork.REPAIR_VOID_GENERATOR,
                 MirrorMigrationCoordinator.inspect(world).worldgenWork());
         assertTrue(MirrorMigrationCoordinator.migrateApproved(world).success());
+    }
+
+    @Test
+    void upgradesReleasedSettingsAndAcceptsVanillaResaves(@TempDir Path world) throws Exception {
+        int version = SharedConstants.getCurrentVersion().dataVersion().version();
+        org.junit.jupiter.api.Assumptions.assumeTrue(version >= TerrainChunkNbt.BLOCK_BIOMES_VERSION);
+        createOldWorld(world);
+        var root = read(world);
+        var legacy = WorldStructureCreator.createMirrorWorldGenSettings(
+                WorldStructureCreator.GeneratorEncoding.MC_26_3);
+        var current = WorldStructureCreator.createMirrorWorldGenSettings();
+        root.put("data", legacy);
+        write(world, root);
+        var metadata = WorldMetadata.loadIfPresent(world).orElseThrow();
+        metadata.markWorldgenCurrent(version, 3);
+        assertTrue(metadata.save(world));
+        assertTrue(WorldStructureApi.matchesOwnedVoidSettings(legacy, current));
+        assertEquals(MirrorMigrationPlan.State.OUTDATED, MirrorMigrationCoordinator.inspect(world).state());
+        var result = MirrorMigrationCoordinator.migrateApproved(world);
+        assertTrue(result.success(), result.failure());
+        assertTrue(Files.isRegularFile(result.backup()));
+        assertEquals(current, WorldStructureApi.worldgenData(read(world)));
+        assertTrue(WorldStructureCreator.hasCanonicalVoidGeneration(world));
+        assertFalse(MirrorMigrationCoordinator.migrateApproved(world).changed());
+        for (var def : MirrorWorldgenDefinition.DIMENSIONS) {
+            var settings = legacy.getCompoundOrEmpty("dimensions")
+                                   .getCompoundOrEmpty(def.dimensionType())
+                                   .getCompoundOrEmpty("generator")
+                                   .getCompoundOrEmpty("settings");
+            var codec = net.minecraft.world.level.levelgen.NoiseGeneratorSettings.DIRECT_CODEC;
+            var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+            var saved = codec.encodeStart(ops, codec.parse(ops, settings).getOrThrow()).getOrThrow();
+            legacy.getCompoundOrEmpty("dimensions")
+                    .getCompoundOrEmpty(def.dimensionType())
+                    .getCompoundOrEmpty("generator")
+                    .put("settings", saved);
+        }
+        assertTrue(WorldStructureApi.matchesOwnedVoidSettings(legacy, current));
+        var settings = legacy.getCompoundOrEmpty("dimensions")
+                               .getCompoundOrEmpty("minecraft:overworld")
+                               .getCompoundOrEmpty("generator")
+                               .getCompoundOrEmpty("settings");
+        settings.putString("default_block", "minecraft:stone");
+        assertFalse(WorldStructureApi.matchesOwnedVoidSettings(legacy, current));
+        settings.putString("default_block", "minecraft:air");
+        settings.putInt("sea_level", 42);
+        assertFalse(WorldStructureApi.matchesOwnedVoidSettings(legacy, current));
     }
 
     private static void createOldWorld(Path world) throws Exception {

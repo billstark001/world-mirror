@@ -73,6 +73,47 @@ class MirrorWorldgenUpgradeTest {
     }
 
     @Test
+    void upgradesOnlyExactVanillaResavesOfPre263NoiseSettings(@TempDir Path world) throws Exception {
+        assumeTrue(SharedConstants.DATA_PACK_FORMAT_MAJOR >= 121);
+        assertTrue(WorldStructureCreator.createVoidWorld(world, "test", WorldSettingsSnapshot.defaults()));
+        WorldMetadata metadata = WorldMetadata.create(
+                "mirror:test", WorldGraph.Kind.MIRROR, "local:test", WorldGraph.Role.SYNC, "local:test");
+        metadata.markWorldgenCurrent(4903, 3);
+        assertTrue(save(metadata, world));
+
+        Path file = world.resolve("data/minecraft/world_gen_settings.dat");
+        CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        CompoundTag previous = WorldStructureCreator.createMirrorWorldGenSettings(
+                WorldStructureCreator.GeneratorEncoding.BEFORE_26_3);
+        CompoundTag dimensions = previous.getCompoundOrEmpty("dimensions");
+        for (var definition : MirrorWorldgenDefinition.DIMENSIONS) {
+            var router = dimensions.getCompoundOrEmpty(definition.dimensionType())
+                                 .getCompoundOrEmpty("generator")
+                                 .getCompoundOrEmpty("settings")
+                                 .getCompoundOrEmpty("noise_router");
+            for (String key : router.keySet()) router.putFloat(key, router.getFloat(key).orElseThrow());
+        }
+        root.putInt("DataVersion", 4903);
+        root.put("data", previous);
+        var settings = dimensions.getCompoundOrEmpty("minecraft:the_nether")
+                               .getCompoundOrEmpty("generator")
+                               .getCompoundOrEmpty("settings");
+        settings.putInt("sea_level", 42);
+        NbtIo.writeCompressed(root, file);
+        byte[] customized = Files.readAllBytes(file);
+        assertFalse(MirrorMigrationCoordinator.migrateApproved(world).success());
+        assertArrayEquals(customized, Files.readAllBytes(file));
+        settings.putInt("sea_level", 32);
+        NbtIo.writeCompressed(root, file);
+        var result = MirrorMigrationCoordinator.migrateApproved(world);
+        assertTrue(result.success(), result.failure());
+        assertTrue(Files.isRegularFile(result.backup()));
+        var updated = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data");
+        assertEquals(WorldStructureCreator.createMirrorWorldGenSettings(), updated);
+        assertFalse(MirrorMigrationCoordinator.migrateApproved(world).changed());
+    }
+
+    @Test
     void upgradesAnExisting263MirrorByRewritingWorldgenSettings(@TempDir Path world) throws Exception {
         assumeTrue(SharedConstants.DATA_PACK_FORMAT_MAJOR >= 121);
         assertTrue(WorldStructureCreator.createVoidWorld(world, "test", WorldSettingsSnapshot.defaults()));

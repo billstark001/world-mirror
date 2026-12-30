@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MirrorWorldgenAssetsTest {
@@ -56,8 +57,18 @@ class MirrorWorldgenAssetsTest {
     }
 
     @Test
+    void validatesAllPackDestinationsBeforeReplacingTheFirstFile(@TempDir Path world) throws Exception {
+        Path pack = world.resolve("datapacks").resolve(MirrorWorldgenAssets.PACK_DIRECTORY);
+        Files.createDirectories(pack.resolve("data/worldmirror/worldgen/biome/mirror_end.json"));
+        var original = Files.writeString(pack.resolve("pack.mcmeta"), "retain");
+        assertThrows(java.io.IOException.class, () -> MirrorWorldgenAssets.install(world, 99));
+        assertEquals("retain", Files.readString(original));
+        assertFalse(Files.exists(pack.resolve("worldmirror_manifest.json")));
+    }
+
+    @Test
     void installsEnvironmentAttributeBiomesForMinecraft263(@TempDir Path world) throws Exception {
-        assertEquals(3, MirrorWorldgenAssets.ASSET_REVISION);
+        assertEquals(4, MirrorWorldgenAssets.ASSET_REVISION);
         MirrorWorldgenAssets.install(world, MirrorWorldgenAssets.ENVIRONMENT_ATTRIBUTE_BIOME_FORMAT);
 
         Path biome = world.resolve("datapacks")
